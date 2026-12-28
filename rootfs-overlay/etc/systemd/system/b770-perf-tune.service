@@ -1,0 +1,11 @@
+[Unit]
+Description=Coolpad B770 CPU/GPU/IO Responsiveness Tuning
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/b770-perf-tune.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

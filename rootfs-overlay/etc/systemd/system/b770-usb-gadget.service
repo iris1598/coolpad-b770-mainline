@@ -1,0 +1,14 @@
+[Unit]
+Description=Coolpad B770 USB Gadget (ACM + NCM 192.168.42.2)
+After=systemd-udevd.service sys-kernel-config.mount
+Wants=sys-kernel-config.mount
+Before=network.target ssh.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/b770-usb-gadget.sh
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

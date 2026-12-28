@@ -1,0 +1,47 @@
+# Build outputs & working staging directories
+build/
+out/
+release-assets/
+*.img
+*.img.gz
+*.ext2
+*.ext4
+*.cpio.gz
+*.tar.gz
+*.tar.xz
+*.deb
+*.dbgsym
+*.buildinfo
+*.changes
+*.o
+*.ko
+*.so
+!userspace/**/*.patch
+
+# Upstream cloned checkouts (fetched via build scripts)
+src/
+linux/
+lk2nd-src/
+tmp/
+
+# Proprietary firmware & private device backups (MUST NEVER BE COMMITTED)
+firmware/*.mbn
+firmware/*.mdt
+firmware/*.b[0-9][0-9]
+firmware/*.bin
+firmware/*.dat
+firmware/*.elf
+firmware/*.fw
+!firmware/README.md
+!firmware/SHA256SUMS.txt
+backups/
+efs_backup/
+*.nmconnection
+
+# OS / Editor / Python cache artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*~
+__pycache__/
+*.py[cod]

@@ -1,0 +1,194 @@
+--- a/spa/plugins/libcamera/libcamera-device.cpp	2025-04-14 17:46:02.000000000 +0800
++++ b/spa/plugins/libcamera/libcamera-device.cpp	2026-12-28 14:51:51.534140101 +0800
+@@ -4,9 +4,8 @@
+ /* SPDX-FileCopyrightText: Copyright © 2021 Wim Taymans <wim.taymans@gmail.com> */
+ /* SPDX-License-Identifier: MIT */
+ 
+-#include "config.h"
+-
+-#include <stddef.h>
++#include <cstddef>
++#include <span>
+ 
+ #include <sstream>
+ 
+@@ -55,7 +54,7 @@
+ 
+ }
+ 
+-static const libcamera::Span<const int64_t> cameraDevice(const Camera& camera)
++static const std::span<const int64_t> cameraDevice(const Camera& camera)
+ {
+ 	if (auto devices = camera.properties().get(properties::SystemDevices))
+ 		return devices.value();
+@@ -65,21 +64,18 @@
+ 
+ static std::string cameraModel(const Camera& camera)
+ {
+-	if (auto model = camera.properties().get(properties::Model))
+-		return std::move(model.value());
+-
+-	return camera.id();
++	return std::string(camera.properties().get(properties::Model).value_or(camera.id()));
+ }
+ 
+ static const char *cameraLoc(const Camera& camera)
+ {
+ 	if (auto location = camera.properties().get(properties::Location)) {
+ 		switch (location.value()) {
+-		case properties::CameraLocationFront:
++		case properties::LocationFront:
+ 			return "front";
+-		case properties::CameraLocationBack:
++		case properties::LocationBack:
+ 			return "back";
+-		case properties::CameraLocationExternal:
++		case properties::LocationExternal:
+ 			return "external";
+ 		}
+ 	}
+--- a/spa/plugins/libcamera/libcamera-source.cpp	2025-04-14 17:46:02.000000000 +0800
++++ b/spa/plugins/libcamera/libcamera-source.cpp	2026-12-28 15:26:44.933622168 +0800
+@@ -9,6 +9,7 @@
+ #include <fcntl.h>
+ #include <deque>
+ #include <optional>
++#include <time.h>
+ 
+ #include <spa/support/plugin.h>
+ #include <spa/support/log.h>
+@@ -165,6 +166,7 @@
+ 	ControlList ctrls;
+ 	bool active = false;
+ 	bool acquired = false;
++	uint64_t last_push_ns = 0;
+ 
+ 	impl(spa_log *log, spa_loop *data_loop, spa_system *system,
+ 	     std::shared_ptr<CameraManager> manager, std::shared_ptr<Camera> camera, std::string device_id);
+--- a/spa/plugins/libcamera/libcamera-utils.cpp	2025-04-14 17:46:02.000000000 +0800
++++ b/spa/plugins/libcamera/libcamera-utils.cpp	2026-12-28 15:26:45.049622141 +0800
+@@ -118,7 +118,7 @@
+ 	Stream *stream = impl->config->at(0).stream();
+ 	const std::vector<std::unique_ptr<FrameBuffer>> &bufs =
+ 			impl->allocator->buffers(stream);
+-	const std::vector<libcamera::FrameBuffer::Plane> &planes = bufs[0]->planes();
++	const auto planes = bufs[0]->planes();
+ 	int fd = -1;
+ 	uint32_t buffers_blocks = 0;
+ 
+@@ -267,6 +267,8 @@
+ 	PixelFormat format;
+ 	Size frameSize;
+ 	SizeRange sizeRange = SizeRange();
++	std::vector<Size> raw_sizes;
++	std::vector<Size> avail_sizes;
+ 
+ 	spa_libcamera_get_config(impl);
+ 
+@@ -298,13 +300,22 @@
+ 		goto next_fmt;
+ 	}
+ 
+-	num_sizes = formats.sizes(format).size();
++	raw_sizes = formats.sizes(format);
++	avail_sizes.clear();
++	for (const Size &s : raw_sizes) {
++		if (s.width <= 1280 && s.height <= 960)
++			avail_sizes.push_back(s);
++	}
++	if (avail_sizes.empty())
++		avail_sizes = raw_sizes;
++
++	num_sizes = avail_sizes.size();
+ 	if (num_sizes > 0 && port->size_index <= num_sizes) {
+ 		if (port->size_index == 0) {
+ 			Size wanted = Size(640, 480), test;
+ 			int score, best = INT_MAX;
+ 			for (i = 0; i < num_sizes; i++) {
+-				test = formats.sizes(format)[i];
++				test = avail_sizes[i];
+ 				score = score_size(wanted, test);
+ 				if (score < best) {
+ 					best = score;
+@@ -313,7 +324,7 @@
+ 			}
+ 		}
+ 		else {
+-			frameSize = formats.sizes(format)[port->size_index - 1];
++			frameSize = avail_sizes[port->size_index - 1];
+ 		}
+ 	} else if (port->size_index < 1) {
+ 		sizeRange = formats.range(format);
+@@ -322,6 +333,17 @@
+ 			port->fmt_index++;
+ 			goto next_fmt;
+ 		}
++		/* Keep SoftISP fast & GTK4 Cairo responsive on 720p panel (<= 1280x960). */
++		if (sizeRange.max.width > 1280 || sizeRange.max.height > 960) {
++			sizeRange.max.width = std::min(sizeRange.max.width, 1280u);
++			sizeRange.max.height = std::min(sizeRange.max.height, 960u);
++			if (sizeRange.hStep > 1 && sizeRange.max.width >= sizeRange.min.width)
++				sizeRange.max.width -= (sizeRange.max.width - sizeRange.min.width) % sizeRange.hStep;
++			if (sizeRange.vStep > 1 && sizeRange.max.height >= sizeRange.min.height)
++				sizeRange.max.height -= (sizeRange.max.height - sizeRange.min.height) % sizeRange.vStep;
++			sizeRange.max.width = std::max(sizeRange.max.width, sizeRange.min.width);
++			sizeRange.max.height = std::max(sizeRange.max.height, sizeRange.min.height);
++		}
+ 	} else {
+ 		port->size_index = 0;
+ 		port->fmt_index++;
+@@ -527,6 +549,9 @@
+ 	ctrl_id = it->first;
+ 	ctrl_info = it->second;
+ 
++	if (ctrl_id->isArray() || ctrl_info.min().isArray() || ctrl_info.max().isArray())
++		goto next;
++
+ 	id = control_to_prop_id(impl, ctrl_id->id());
+ 
+ 	spa_pod_builder_init(&b, buffer, sizeof(buffer));
+@@ -649,6 +674,8 @@
+ 		return -ENOENT;
+ 
+ 	ctrl_id = v->second;
++	if (ctrl_id->isArray())
++		return -EINVAL;
+ 
+ 	d.type = ctrl_id->type();
+ 	d.id = ctrl_id->id();
+@@ -720,13 +747,26 @@
+ 		SPA_FLAG_SET(b->flags, BUFFER_FLAG_OUTSTANDING);
+ 		spa_libcamera_buffer_recycle(impl, port, b->id);
+ 	} else if (io->status != SPA_STATUS_HAVE_DATA) {
+-		if (io->buffer_id < port->n_buffers)
++		if (io->buffer_id < port->n_buffers) {
+ 			spa_libcamera_buffer_recycle(impl, port, io->buffer_id);
++			io->buffer_id = SPA_ID_INVALID;
++		}
+ 
+ 		b = spa_list_first(&port->queue, struct buffer, link);
+ 		spa_list_remove(&b->link);
+ 		SPA_FLAG_SET(b->flags, BUFFER_FLAG_OUTSTANDING);
+ 
++		struct timespec ts;
++		clock_gettime(CLOCK_MONOTONIC, &ts);
++		uint64_t now_ns = (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
++		/* Pace PipeWire delivery to ~15 fps (62 ms) so 1280x720 Cairo viewfinder stays responsive. */
++		if (impl->last_push_ns != 0 && now_ns >= impl->last_push_ns &&
++		    (now_ns - impl->last_push_ns) < 62000000ULL) {
++			spa_libcamera_buffer_recycle(impl, port, b->id);
++			return;
++		}
++		impl->last_push_ns = now_ns;
++
+ 		io->buffer_id = b->id;
+ 		io->status = SPA_STATUS_HAVE_DATA;
+ 		spa_log_trace(impl->log, "libcamera %p: now queued %d", impl, b->id);
+@@ -1000,6 +1040,7 @@
+ 	impl->pendingRequests.clear();
+ 
+ 	impl->dll.bw = 0.0;
++	impl->last_push_ns = 0;
+ 
+ 	impl->source.func = libcamera_on_fd_events;
+ 	impl->source.data = impl;

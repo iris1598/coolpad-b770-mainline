@@ -1,0 +1,168 @@
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index db6da9937..a3bbc7a68 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -2133,7 +2133,8 @@ int msm_dsi_host_xfer_prepare(struct mipi_dsi_host *host,
+ 	 * mdp clock need to be enabled to receive dsi interrupt
+ 	 */
+ 	pm_runtime_get_sync(&msm_host->pdev->dev);
+-	cfg_hnd->ops->link_clk_set_rate(msm_host);
++	if (!msm_host->enabled)
++		cfg_hnd->ops->link_clk_set_rate(msm_host);
+ 	cfg_hnd->ops->link_clk_enable(msm_host);
+ 
+ 	/* TODO: vote for bus bandwidth */
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c
+index d00e415b9..711aca556 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c
+@@ -114,6 +114,68 @@ static void pll_28nm_software_reset(struct dsi_pll_28nm *pll_28nm)
+ /*
+  * Clock Callbacks
+  */
++/*
++ * Compute the quantized VCO frequency matching dsi_pll_28nm_clk_recalc_rate()
++ * so clk_round_rate()/determine_rate() and set_rate() agree exactly.
++ */
++/*
++ * Compute quantized VCO frequency <= rate matching recalc_rate().
++ * Note clk_byte2_determine_rate() uses DIV_ROUND_UP(2 * parent_rate, rate),
++ * so returning even 1 Hz above the requested rate forces a /1.5 divider.
++ * Adding <=1024 Hz slack before dividing recovers the sub-step (<600 Hz)
++ * SDM truncation loss so calc_vco(calc_vco(r)) == calc_vco(r).
++ */
++static unsigned long dsi_pll_28nm_calc_vco(unsigned long rate,
++					   u32 *refclk_cfg,
++					   u32 *frac_n_mode,
++					   unsigned long *div_fbx1000,
++					   u32 *frac_n_value,
++					   unsigned long *gen_vco_clk)
++{
++	unsigned long rem, step, gen_clk, div_fb, vco_ref, actual;
++	u32 ref_cfg, frac_mode, frac_val, dc_off;
++
++	rem = rate % VCO_REF_CLK_RATE;
++	if (rem) {
++		ref_cfg = DSI_28nm_PHY_PLL_REFCLK_CFG_DBLR;
++		frac_mode = 1;
++		step = VCO_REF_CLK_RATE / 500;
++		div_fb = (rate + 1024) / step;
++		vco_ref = 2 * VCO_REF_CLK_RATE;
++	} else {
++		ref_cfg = 0x0;
++		frac_mode = 0;
++		step = VCO_REF_CLK_RATE / 1000;
++		div_fb = rate / step;
++		vco_ref = VCO_REF_CLK_RATE;
++	}
++
++	while (1) {
++		gen_clk = div_fb * step;
++		rem = div_fb % 1000;
++		frac_val = frac_mode ? ((rem << 16) / 1000) : 0;
++		dc_off = ((u32)(div_fb / 1000) & 0x3f) - 1;
++		actual = vco_ref * (dc_off + 1) +
++			 (frac_mode ? mult_frac(vco_ref, frac_val, BIT(16)) : 0);
++		if (actual <= rate || div_fb <= 1000)
++			break;
++		div_fb--;
++	}
++
++	if (refclk_cfg)
++		*refclk_cfg = ref_cfg;
++	if (frac_n_mode)
++		*frac_n_mode = frac_mode;
++	if (div_fbx1000)
++		*div_fbx1000 = div_fb;
++	if (frac_n_value)
++		*frac_n_value = frac_val;
++	if (gen_vco_clk)
++		*gen_vco_clk = gen_clk;
++
++	return actual;
++}
++
+ static int dsi_pll_28nm_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 		unsigned long parent_rate)
+ {
+@@ -124,7 +186,6 @@ static int dsi_pll_28nm_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 	u32 refclk_cfg, frac_n_mode, frac_n_value;
+ 	u32 sdm_cfg0, sdm_cfg1, sdm_cfg2, sdm_cfg3;
+ 	u32 cal_cfg10, cal_cfg11;
+-	u32 rem;
+ 	int i;
+ 
+ 	VERB("rate=%lu, parent's=%lu", rate, parent_rate);
+@@ -147,29 +208,15 @@ static int dsi_pll_28nm_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 	writel(0x70, base + REG_DSI_28nm_PHY_PLL_LPFC1_CFG);
+ 	writel(0x15, base + REG_DSI_28nm_PHY_PLL_LPFC2_CFG);
+ 
+-	rem = rate % VCO_REF_CLK_RATE;
+-	if (rem) {
+-		refclk_cfg = DSI_28nm_PHY_PLL_REFCLK_CFG_DBLR;
+-		frac_n_mode = 1;
+-		div_fbx1000 = rate / (VCO_REF_CLK_RATE / 500);
+-		gen_vco_clk = div_fbx1000 * (VCO_REF_CLK_RATE / 500);
+-	} else {
+-		refclk_cfg = 0x0;
+-		frac_n_mode = 0;
+-		div_fbx1000 = rate / (VCO_REF_CLK_RATE / 1000);
+-		gen_vco_clk = div_fbx1000 * (VCO_REF_CLK_RATE / 1000);
+-	}
++	dsi_pll_28nm_calc_vco(rate, &refclk_cfg, &frac_n_mode,
++			      &div_fbx1000, &frac_n_value, &gen_vco_clk);
+ 
+ 	DBG("refclk_cfg = %d", refclk_cfg);
+ 
+-	rem = div_fbx1000 % 1000;
+-	frac_n_value = (rem << 16) / 1000;
+-
+ 	DBG("div_fb = %lu", div_fbx1000);
+ 	DBG("frac_n_value = %d", frac_n_value);
+ 
+ 	DBG("Generated VCO Clock: %lu", gen_vco_clk);
+-	rem = 0;
+ 	sdm_cfg1 = readl(base + REG_DSI_28nm_PHY_PLL_SDM_CFG1);
+ 	sdm_cfg1 &= ~DSI_28nm_PHY_PLL_SDM_CFG1_DC_OFFSET__MASK;
+ 	if (frac_n_mode) {
+@@ -537,10 +584,12 @@ static int dsi_pll_28nm_clk_determine_rate(struct clk_hw *hw,
+ 					   struct clk_rate_request *req)
+ {
+ 	struct dsi_pll_28nm *pll_28nm = to_pll_28nm(hw);
++	unsigned long min_rate = pll_28nm->phy->cfg->min_pll_rate;
++	unsigned long max_rate = pll_28nm->phy->cfg->max_pll_rate;
+ 
+-	req->rate = clamp_t(unsigned long, req->rate,
+-			    pll_28nm->phy->cfg->min_pll_rate,
+-			    pll_28nm->phy->cfg->max_pll_rate);
++	req->rate = clamp_t(unsigned long, req->rate, min_rate, max_rate);
++	req->rate = dsi_pll_28nm_calc_vco(req->rate, NULL, NULL, NULL, NULL, NULL);
++	req->rate = clamp_t(unsigned long, req->rate, min_rate, max_rate);
+ 
+ 	return 0;
+ }
+diff --git a/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c b/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c
+index c4624a49b..85eab0398 100644
+--- a/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c
++++ b/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c
+@@ -212,6 +212,20 @@ static int mdp5_plane_atomic_check_with_state(struct drm_crtc_state *crtc_state,
+ 	if (ret)
+ 		return ret;
+ 
++	/*
++	 * When committing a duplicated atomic state (e.g. drm_atomic_helper_resume()),
++	 * stale hwpipe pointers carried over from before disable_all() do not match
++	 * old_state/global_state anymore. Sync starting pipe ownership to old_state.
++	 */
++	if (old_state) {
++		struct mdp5_plane_state *old_mdp5_state = to_mdp5_plane_state(old_state);
++
++		if (mdp5_state->hwpipe != old_mdp5_state->hwpipe)
++			mdp5_state->hwpipe = old_mdp5_state->hwpipe;
++		if (mdp5_state->r_hwpipe != old_mdp5_state->r_hwpipe)
++			mdp5_state->r_hwpipe = old_mdp5_state->r_hwpipe;
++	}
++
+ 	if (plane_enabled(state)) {
+ 		unsigned int rotation;
+ 		const struct msm_format *format;

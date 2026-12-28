@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: CC0-1.0
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 256
+  - Awb:
+      colourGains:
+        - ct: 2850
+          gains: [ 1.15, 2.30 ]
+        - ct: 4000
+          gains: [ 1.40, 1.92 ]
+        - ct: 5200
+          gains: [ 1.56, 1.68 ]
+        - ct: 6500
+          gains: [ 1.70, 1.52 ]
+  - Ccm:
+      ccms:
+        - ct: 2850
+          ccm: [ 1.58, -0.38, -0.20,
+                 -0.22,  1.44, -0.22,
+                 -0.10, -0.50,  1.60 ]
+          offsets: [ 0, 0, 0 ]
+        - ct: 4500
+          ccm: [ 1.52, -0.34, -0.18,
+                 -0.22,  1.40, -0.18,
+                 -0.08, -0.42,  1.50 ]
+          offsets: [ 0, 0, 0 ]
+        - ct: 6500
+          ccm: [ 1.48, -0.30, -0.18,
+                 -0.20,  1.38, -0.18,
+                 -0.08, -0.40,  1.48 ]
+          offsets: [ 0, 0, 0 ]
+  - Adjust:
+      gamma: 2.2
+      contrast: 1.12
+      saturation: 1.12
+  - Agc:
+...

@@ -1,0 +1,12 @@
+[Unit]
+Description=Coolpad B770 Built-in ZRAM Swap (512 MiB LZ4)
+After=local-fs.target systemd-udevd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/b770-zram.sh
+ExecStop=/sbin/swapoff /dev/zram0
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

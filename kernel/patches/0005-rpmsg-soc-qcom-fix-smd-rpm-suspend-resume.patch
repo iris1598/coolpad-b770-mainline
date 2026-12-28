@@ -1,0 +1,37 @@
+diff --git a/drivers/rpmsg/qcom_smd.c b/drivers/rpmsg/qcom_smd.c
+index e1eb450f4..d7843a900 100644
+--- a/drivers/rpmsg/qcom_smd.c
++++ b/drivers/rpmsg/qcom_smd.c
+@@ -1416,8 +1416,18 @@ static int qcom_smd_parse_edge(struct device *dev,
+ 		goto put_node;
+ 	}
+ 
++	unsigned long irq_flags = IRQF_TRIGGER_RISING;
++
++	/*
++	 * RPM SMD requests may be issued in suspend_noirq/resume_noirq (e.g. by
++	 * rpmpd); keep the RPM edge IRQ unmasked during noirq phases so acks arrive.
++	 */
++	if (dev->parent && dev->parent->of_node &&
++	    of_device_is_compatible(dev->parent->of_node, "qcom,rpm-proc"))
++		irq_flags |= IRQF_NO_SUSPEND;
++
+ 	ret = devm_request_irq(dev, irq,
+-			       qcom_smd_edge_intr, IRQF_TRIGGER_RISING,
++			       qcom_smd_edge_intr, irq_flags,
+ 			       node->name, edge);
+ 	if (ret) {
+ 		dev_err(dev, "failed to request smd irq\n");
+diff --git a/drivers/soc/qcom/smd-rpm.c b/drivers/soc/qcom/smd-rpm.c
+index f2b3e02ab..df7fdf45a 100644
+--- a/drivers/soc/qcom/smd-rpm.c
++++ b/drivers/soc/qcom/smd-rpm.c
+@@ -127,6 +127,8 @@ int qcom_rpm_smd_write(struct qcom_smd_rpm *rpm,
+ 	pkt->req.data_len = cpu_to_le32(count);
+ 	memcpy(pkt->payload, buf, count);
+ 
++	reinit_completion(&rpm->ack);
++
+ 	ret = rpmsg_send(rpm->rpm_channel, pkt, size);
+ 	if (ret)
+ 		goto out;

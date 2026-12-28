@@ -1,0 +1,379 @@
+diff --git a/drivers/media/platform/qcom/venus/core.h b/drivers/media/platform/qcom/venus/core.h
+index 7506f5d0f..d3e9ac92f 100644
+--- a/drivers/media/platform/qcom/venus/core.h
++++ b/drivers/media/platform/qcom/venus/core.h
+@@ -520,6 +520,10 @@ struct venus_inst {
+ 	bool drain_active;
+ 	enum venus_inst_modes flags;
+ 	struct ida dpb_ids;
++	atomic_t cap_queued;
++	atomic_t out_queued;
++	atomic_t enc_pending_cnt;
++	bool enc_pending_stop;
+ };
+ 
+ #define IS_V1(core)	((core)->res->hfi_version == HFI_VERSION_1XX)
+diff --git a/drivers/media/platform/qcom/venus/helpers.c b/drivers/media/platform/qcom/venus/helpers.c
+index 747c388fe..bb40c9610 100644
+--- a/drivers/media/platform/qcom/venus/helpers.c
++++ b/drivers/media/platform/qcom/venus/helpers.c
+@@ -1349,6 +1349,72 @@ unsigned int venus_helper_get_opb_size(struct venus_inst *inst)
+ }
+ EXPORT_SYMBOL_GPL(venus_helper_get_opb_size);
+ 
++static int enc_send_eos(struct venus_inst *inst)
++{
++	struct hfi_frame_data fdata = {0};
++
++	fdata.buffer_type = HFI_BUFFER_INPUT;
++	fdata.flags |= HFI_BUFFERFLAG_EOS;
++	fdata.device_addr = 0xdeadb000;
++
++	return hfi_session_process_buf(inst, &fdata);
++}
++
++static bool enc_v1_can_submit_out(struct venus_inst *inst)
++{
++	return atomic_read(&inst->out_queued) < atomic_read(&inst->cap_queued);
++}
++
++static void enc_v1_drain_locked(struct venus_inst *inst)
++{
++	struct venus_buffer *buf, *n;
++	int ret;
++
++	if (!(inst->streamon_out & inst->streamon_cap))
++		return;
++
++	list_for_each_entry_safe(buf, n, &inst->delayed_process, ref_list) {
++		if (!enc_v1_can_submit_out(inst))
++			break;
++
++		list_del_init(&buf->ref_list);
++		atomic_dec_if_positive(&inst->enc_pending_cnt);
++
++		ret = session_process_buf(inst, &buf->vb);
++		if (ret)
++			return_buf_error(inst, &buf->vb);
++		else
++			atomic_inc(&inst->out_queued);
++	}
++
++	if (list_empty(&inst->delayed_process) &&
++	    READ_ONCE(inst->enc_pending_stop) &&
++	    enc_v1_can_submit_out(inst)) {
++		WRITE_ONCE(inst->enc_pending_stop, false);
++		enc_send_eos(inst);
++	}
++}
++
++void venus_helper_enc_drain_pending(struct venus_inst *inst)
++{
++	enc_v1_drain_locked(inst);
++}
++EXPORT_SYMBOL_GPL(venus_helper_enc_drain_pending);
++
++int venus_helper_enc_send_stop(struct venus_inst *inst)
++{
++	if (IS_V1(inst->core) &&
++	    (!list_empty(&inst->delayed_process) || !enc_v1_can_submit_out(inst))) {
++		WRITE_ONCE(inst->enc_pending_stop, true);
++		inst->enc_state = VENUS_ENC_STATE_DRAIN;
++		return 0;
++	}
++
++	inst->enc_state = VENUS_ENC_STATE_DRAIN;
++	return enc_send_eos(inst);
++}
++EXPORT_SYMBOL_GPL(venus_helper_enc_send_stop);
++
+ static void delayed_process_buf_func(struct work_struct *work)
+ {
+ 	struct venus_buffer *buf, *n;
+@@ -1362,6 +1428,11 @@ static void delayed_process_buf_func(struct work_struct *work)
+ 	if (!(inst->streamon_out & inst->streamon_cap))
+ 		goto unlock;
+ 
++	if (inst->session_type == VIDC_SESSION_TYPE_ENC && IS_V1(inst->core)) {
++		enc_v1_drain_locked(inst);
++		goto unlock;
++	}
++
+ 	list_for_each_entry_safe(buf, n, &inst->delayed_process, ref_list) {
+ 		if (buf->flags & HFI_BUFFERFLAG_READONLY)
+ 			continue;
+@@ -1449,6 +1520,8 @@ int venus_helper_vb2_buf_init(struct vb2_buffer *vb)
+ 
+ 	buf->size = vb2_plane_size(vb, 0);
+ 	buf->dma_addr = vb2_dma_contig_plane_dma_addr(vb, 0);
++	INIT_LIST_HEAD(&buf->ref_list);
++	INIT_LIST_HEAD(&buf->reg_list);
+ 
+ 	if (vb->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
+ 		list_add_tail(&buf->reg_list, &inst->registeredbufs);
+@@ -1515,6 +1588,33 @@ void venus_helper_vb2_buf_queue(struct vb2_buffer *vb)
+ 		return;
+ 
+ 	if (vb2_start_streaming_called(vb->vb2_queue)) {
++		if (inst->session_type == VIDC_SESSION_TYPE_ENC && IS_V1(inst->core)) {
++			struct venus_buffer *buf = to_venus_buffer(vbuf);
++
++			if (V4L2_TYPE_IS_CAPTURE(vb->vb2_queue->type)) {
++				ret = session_process_buf(inst, vbuf);
++				if (ret) {
++					return_buf_error(inst, vbuf);
++				} else {
++					atomic_inc(&inst->cap_queued);
++					enc_v1_drain_locked(inst);
++				}
++			} else {
++				if (!list_empty(&inst->delayed_process) ||
++				    !enc_v1_can_submit_out(inst)) {
++					list_add_tail(&buf->ref_list, &inst->delayed_process);
++					atomic_inc(&inst->enc_pending_cnt);
++					return;
++				}
++				ret = session_process_buf(inst, vbuf);
++				if (ret)
++					return_buf_error(inst, vbuf);
++				else
++					atomic_inc(&inst->out_queued);
++			}
++			return;
++		}
++
+ 		ret = is_buf_refed(inst, vbuf);
+ 		if (ret)
+ 			return;
+@@ -1550,6 +1650,15 @@ void venus_helper_vb2_stop_streaming(struct vb2_queue *q)
+ 	mutex_lock(&inst->lock);
+ 
+ 	if (inst->streamon_out & inst->streamon_cap) {
++		struct venus_buffer *pbuf, *pn;
++
++		list_for_each_entry_safe(pbuf, pn, &inst->delayed_process, ref_list)
++			list_del_init(&pbuf->ref_list);
++		atomic_set(&inst->cap_queued, 0);
++		atomic_set(&inst->out_queued, 0);
++		atomic_set(&inst->enc_pending_cnt, 0);
++		WRITE_ONCE(inst->enc_pending_stop, false);
++
+ 		ret = hfi_session_stop(inst);
+ 		ret |= hfi_session_unload_res(inst);
+ 		ret |= venus_helper_unregister_bufs(inst);
+@@ -1681,12 +1790,26 @@ void venus_helper_m2m_device_run(void *priv)
+ 		ret = session_process_buf(inst, &buf->vb);
+ 		if (ret)
+ 			return_buf_error(inst, &buf->vb);
++		else if (inst->session_type == VIDC_SESSION_TYPE_ENC)
++			atomic_inc(&inst->cap_queued);
+ 	}
+ 
+ 	v4l2_m2m_for_each_src_buf_safe(m2m_ctx, buf, n) {
++		if (inst->session_type == VIDC_SESSION_TYPE_ENC && IS_V1(inst->core) &&
++		    (!list_empty(&inst->delayed_process) || !enc_v1_can_submit_out(inst))) {
++			struct venus_buffer *vbuf = to_venus_buffer(&buf->vb);
++
++			if (list_empty(&vbuf->ref_list)) {
++				list_add_tail(&vbuf->ref_list, &inst->delayed_process);
++				atomic_inc(&inst->enc_pending_cnt);
++			}
++			continue;
++		}
+ 		ret = session_process_buf(inst, &buf->vb);
+ 		if (ret)
+ 			return_buf_error(inst, &buf->vb);
++		else if (inst->session_type == VIDC_SESSION_TYPE_ENC)
++			atomic_inc(&inst->out_queued);
+ 	}
+ 
+ 	mutex_unlock(&inst->lock);
+@@ -1734,11 +1857,13 @@ EXPORT_SYMBOL_GPL(venus_helper_session_init);
+ 
+ void venus_helper_init_instance(struct venus_inst *inst)
+ {
+-	if (inst->session_type == VIDC_SESSION_TYPE_DEC) {
+-		INIT_LIST_HEAD(&inst->delayed_process);
+-		INIT_WORK(&inst->delayed_process_work,
+-			  delayed_process_buf_func);
+-	}
++	INIT_LIST_HEAD(&inst->delayed_process);
++	INIT_WORK(&inst->delayed_process_work,
++		  delayed_process_buf_func);
++	atomic_set(&inst->cap_queued, 0);
++	atomic_set(&inst->out_queued, 0);
++	atomic_set(&inst->enc_pending_cnt, 0);
++	WRITE_ONCE(inst->enc_pending_stop, false);
+ }
+ EXPORT_SYMBOL_GPL(venus_helper_init_instance);
+ 
+diff --git a/drivers/media/platform/qcom/venus/helpers.h b/drivers/media/platform/qcom/venus/helpers.h
+index 358e4f39c..1d83181d1 100644
+--- a/drivers/media/platform/qcom/venus/helpers.h
++++ b/drivers/media/platform/qcom/venus/helpers.h
+@@ -52,6 +52,8 @@ unsigned int venus_helper_get_opb_size(struct venus_inst *inst);
+ void venus_helper_acquire_buf_ref(struct vb2_v4l2_buffer *vbuf);
+ void venus_helper_release_buf_ref(struct venus_inst *inst, unsigned int idx);
+ void venus_helper_init_instance(struct venus_inst *inst);
++int venus_helper_enc_send_stop(struct venus_inst *inst);
++void venus_helper_enc_drain_pending(struct venus_inst *inst);
+ int venus_helper_session_init(struct venus_inst *inst);
+ int venus_helper_get_out_fmts(struct venus_inst *inst, u32 fmt, u32 *out_fmt,
+ 			      u32 *out2_fmt, bool ubwc);
+diff --git a/drivers/media/platform/qcom/venus/venc.c b/drivers/media/platform/qcom/venus/venc.c
+index bf53267cb..5f4750c0a 100644
+--- a/drivers/media/platform/qcom/venus/venc.c
++++ b/drivers/media/platform/qcom/venus/venc.c
+@@ -529,7 +529,6 @@ static int
+ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
+ {
+ 	struct venus_inst *inst = to_inst(file);
+-	struct hfi_frame_data fdata = {0};
+ 	int ret = 0;
+ 
+ 	ret = v4l2_m2m_ioctl_try_encoder_cmd(file, fh, cmd);
+@@ -547,13 +546,7 @@ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
+ 		if (!(inst->streamon_out && inst->streamon_cap))
+ 			goto unlock;
+ 
+-		fdata.buffer_type = HFI_BUFFER_INPUT;
+-		fdata.flags |= HFI_BUFFERFLAG_EOS;
+-		fdata.device_addr = 0xdeadb000;
+-
+-		ret = hfi_session_process_buf(inst, &fdata);
+-
+-		inst->enc_state = VENUS_ENC_STATE_DRAIN;
++		ret = venus_helper_enc_send_stop(inst);
+ 	} else if (cmd->cmd == V4L2_ENC_CMD_START) {
+ 		if (inst->enc_state == VENUS_ENC_STATE_DRAIN) {
+ 			ret = -EBUSY;
+@@ -692,7 +685,6 @@ static int venc_set_properties(struct venus_inst *inst)
+ 		struct hfi_h264_vui_timing_info info;
+ 		struct hfi_h264_entropy_control entropy;
+ 		struct hfi_h264_db_control deblock;
+-		struct hfi_h264_8x8_transform h264_transform;
+ 
+ 		ptype = HFI_PROPERTY_PARAM_VENC_H264_VUI_TIMING_INFO;
+ 		info.enable = 1;
+@@ -724,15 +716,20 @@ static int venc_set_properties(struct venus_inst *inst)
+ 		if (ret)
+ 			return ret;
+ 
+-		ptype = HFI_PROPERTY_PARAM_VENC_H264_TRANSFORM_8X8;
+-		h264_transform.enable_type = 0;
+-		if (ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_HIGH ||
+-		    ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_HIGH)
+-			h264_transform.enable_type = ctr->h264_8x8_transform;
++		if (inst->core->res->hfi_version == HFI_VERSION_4XX ||
++		    inst->core->res->hfi_version == HFI_VERSION_6XX) {
++			struct hfi_h264_8x8_transform h264_transform;
+ 
+-		ret = hfi_session_set_property(inst, ptype, &h264_transform);
+-		if (ret)
+-			return ret;
++			ptype = HFI_PROPERTY_PARAM_VENC_H264_TRANSFORM_8X8;
++			h264_transform.enable_type = 0;
++			if (ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_HIGH ||
++			    ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_HIGH)
++				h264_transform.enable_type = ctr->h264_8x8_transform;
++
++			ret = hfi_session_set_property(inst, ptype, &h264_transform);
++			if (ret)
++				return ret;
++		}
+ 
+ 		if (ctr->layer_bitrate) {
+ 			unsigned int i;
+@@ -1152,6 +1149,8 @@ static int venc_queue_setup(struct vb2_queue *q,
+ 		break;
+ 	case V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE:
+ 		*num_planes = inst->fmt_cap->num_planes;
++		if (IS_V1(core))
++			min = 8;
+ 		*num_buffers = max(*num_buffers, min);
+ 		inst->num_output_bufs = *num_buffers;
+ 		sizes[0] = venus_helper_get_framesz(inst->fmt_cap->pixfmt,
+@@ -1369,6 +1368,7 @@ static void venc_buf_done(struct venus_inst *inst, unsigned int buf_type,
+ 	vbuf->flags = flags;
+ 
+ 	if (type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
++		atomic_dec_if_positive(&inst->cap_queued);
+ 		vb = &vbuf->vb2_buf;
+ 		vb2_set_plane_payload(vb, 0, bytesused + data_offset);
+ 		vb->planes[0].data_offset = data_offset;
+@@ -1379,7 +1379,12 @@ static void venc_buf_done(struct venus_inst *inst, unsigned int buf_type,
+ 			inst->enc_state = VENUS_ENC_STATE_STOPPED;
+ 		}
+ 	} else {
++		atomic_dec_if_positive(&inst->out_queued);
+ 		vbuf->sequence = inst->sequence_out++;
++		if (IS_V1(inst->core) &&
++		    (atomic_read(&inst->enc_pending_cnt) > 0 ||
++		     READ_ONCE(inst->enc_pending_stop)))
++			schedule_work(&inst->delayed_process_work);
+ 	}
+ 
+ 	v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_DONE);
+@@ -1538,6 +1543,7 @@ static int venc_close(struct file *file)
+ 	struct venus_inst *inst = to_inst(file);
+ 
+ 	venc_pm_get(inst);
++	cancel_work_sync(&inst->delayed_process_work);
+ 	venus_close_common(inst, file);
+ 	inst->enc_state = VENUS_ENC_STATE_DEINIT;
+ 	venc_pm_put(inst, false);
+@@ -1585,6 +1591,8 @@ static int venc_probe(struct platform_device *pdev)
+ 	vdev->vfl_dir = VFL_DIR_M2M;
+ 	vdev->v4l2_dev = &core->v4l2_dev;
+ 	vdev->device_caps = V4L2_CAP_VIDEO_M2M_MPLANE | V4L2_CAP_STREAMING;
++	if (IS_V1(core))
++		v4l2_disable_ioctl(vdev, VIDIOC_CREATE_BUFS);
+ 
+ 	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
+ 	if (ret)
+diff --git a/drivers/media/platform/qcom/venus/venc_ctrls.c b/drivers/media/platform/qcom/venus/venc_ctrls.c
+index 4d36c44f9..562f1a98b 100644
+--- a/drivers/media/platform/qcom/venus/venc_ctrls.c
++++ b/drivers/media/platform/qcom/venus/venc_ctrls.c
+@@ -415,6 +415,12 @@ static int venc_op_g_volatile_ctrl(struct v4l2_ctrl *ctrl)
+ 		if (!ret)
+ 			ctrl->val = hfi_bufreq_get_count_min(&bufreq, ver);
+ 		break;
++	case V4L2_CID_MIN_BUFFERS_FOR_CAPTURE:
++		ret = venus_helper_get_bufreq(inst, HFI_BUFFER_OUTPUT, &bufreq);
++		if (!ret)
++			ctrl->val = max_t(u32, 4,
++					  hfi_bufreq_get_count_min(&bufreq, ver));
++		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -429,6 +435,7 @@ static const struct v4l2_ctrl_ops venc_ctrl_ops = {
+ 
+ int venc_ctrl_init(struct venus_inst *inst)
+ {
++	struct v4l2_ctrl *ctrl;
+ 	int ret;
+ 	struct v4l2_ctrl_hdr10_mastering_display p_hdr10_mastering = {
+ 		{ 34000, 13250, 7500 },
+@@ -436,7 +443,7 @@ int venc_ctrl_init(struct venus_inst *inst)
+ 	};
+ 	struct v4l2_ctrl_hdr10_cll_info p_hdr10_cll = { 1000, 400 };
+ 
+-	ret = v4l2_ctrl_handler_init(&inst->ctrl_handler, 59);
++	ret = v4l2_ctrl_handler_init(&inst->ctrl_handler, 60);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -519,6 +526,11 @@ int venc_ctrl_init(struct venus_inst *inst)
+ 	v4l2_ctrl_new_std(&inst->ctrl_handler, &venc_ctrl_ops,
+ 			  V4L2_CID_MIN_BUFFERS_FOR_OUTPUT, 4, 11, 1, 4);
+ 
++	ctrl = v4l2_ctrl_new_std(&inst->ctrl_handler, &venc_ctrl_ops,
++				 V4L2_CID_MIN_BUFFERS_FOR_CAPTURE, 1, 32, 1, 4);
++	if (ctrl)
++		ctrl->flags |= V4L2_CTRL_FLAG_VOLATILE;
++
+ 	v4l2_ctrl_new_std(&inst->ctrl_handler, &venc_ctrl_ops,
+ 		V4L2_CID_MPEG_VIDEO_BITRATE, BITRATE_MIN, BITRATE_MAX,
+ 		BITRATE_STEP, BITRATE_DEFAULT);

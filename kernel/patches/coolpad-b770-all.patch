@@ -1,0 +1,3499 @@
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index f4dab3433..892be48f8 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -54,6 +54,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-alcatel-idol347.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-ark-peach.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-asus-z00l.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-asus-z010d.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-coolpad-b770.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-gplus-fl8005a.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-huawei-g7.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-huawei-y635.dtb
+diff --git a/arch/arm64/boot/dts/qcom/msm8916-coolpad-b770.dts b/arch/arm64/boot/dts/qcom/msm8916-coolpad-b770.dts
+new file mode 100644
+index 000000000..f75ae9022
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/msm8916-coolpad-b770.dts
+@@ -0,0 +1,612 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Device tree for Coolpad B770 (MSM8916)
++ */
++
++/dts-v1/;
++
++#include "msm8916-pm8916.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interconnect/qcom,msm8916.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/sound/apq8016-lpass.h>
++
++/ {
++	model = "Coolpad B770";
++	compatible = "coolpad,b770", "qcom,msm8916";
++	chassis-type = "handset";
++
++	aliases {
++		mmc0 = &sdhc_1; /* eMMC */
++		mmc1 = &sdhc_2; /* SD card */
++		serial0 = &blsp_uart2;
++	};
++
++	chosen {
++		stdout-path = "serial0";
++	};
++
++	reserved-memory {
++		cont_splash_mem: cont-splash@83000000 {
++			reg = <0x0 0x83000000 0x0 0x01400000>;
++			no-map;
++		};
++
++		ramoops@9f000000 {
++			compatible = "ramoops";
++			reg = <0x0 0x9f000000 0x0 0x00100000>;
++			record-size = <0x40000>;
++			console-size = <0x40000>;
++			pmsg-size = <0x40000>;
++			ftrace-size = <0x40000>;
++		};
++	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3500000>;
++		voltage-max-design-microvolt = <4350000>;
++		charge-full-design-microamp-hours = <2500000>;
++
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4320000 100>, <4254000 95>, <4195000 90>,
++			<4141000 85>, <4089000 80>, <4044000 75>,
++			<3989000 70>, <3956000 65>, <3919000 60>,
++			<3874000 55>, <3838000 50>, <3814000 45>,
++			<3797000 40>, <3782000 35>, <3769000 30>,
++			<3754000 25>, <3734000 20>, <3712000 16>,
++			<3689000 13>, <3682000 11>, <3680000 10>,
++			<3679000 9>, <3678000 8>, <3675000 7>,
++			<3668000 6>, <3646000 5>, <3603000 4>,
++			<3543000 3>, <3461000 2>, <3334000 1>,
++			<3000000 0>;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&gpio_keys_default>;
++
++		button-volume-up {
++			label = "Volume Up";
++			gpios = <&tlmm 107 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++		};
++	};
++
++	cam_avdd_2v8: regulator-cam-avdd {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_avdd_2v8";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&tlmm 119 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <5000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_avdd_default>;
++	};
++
++	cam_dvdd_1v2: regulator-cam-dvdd {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_dvdd_1v2";
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		gpio = <&tlmm 120 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <5000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_dvdd_default>;
++	};
++
++	gpio-leds {
++		compatible = "gpio-leds";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&flash_led_default>;
++
++		led-0 {
++			function = LED_FUNCTION_TORCH;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&tlmm 31 GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++
++	usb_id: usb-id {
++		compatible = "linux,extcon-usb-gpio";
++		id-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&usb_id_default>;
++	};
++};
++
++&blsp_i2c2 {
++	status = "okay";
++
++	accelerometer@8 {
++		compatible = "st,lis2dh12-accel";
++		reg = <0x08>;
++
++		vdd-supply = <&pm8916_l17>;
++		vddio-supply = <&pm8916_l16>;
++
++		mount-matrix = "0", "-1", "0",
++			       "1", "0", "0",
++			       "0", "0", "1";
++	};
++
++	light-sensor@23 {
++		compatible = "liteon,ltr559";
++		reg = <0x23>;
++		proximity-near-level = <75>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <113 IRQ_TYPE_EDGE_FALLING>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&light_int_default>;
++
++		vdd-supply = <&pm8916_l17>;
++		vddio-supply = <&pm8916_l6>;
++	};
++};
++
++&blsp_i2c4 {
++	status = "okay";
++
++	tps65132: regulator@3e {
++		compatible = "ti,tps65132";
++		reg = <0x3e>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&tps65132_en_default>;
++
++		reg_lcd_pos: outp {
++			regulator-name = "outp";
++			enable-gpios = <&tlmm 97 GPIO_ACTIVE_HIGH>;
++			regulator-active-discharge = <1>;
++		};
++
++		reg_lcd_neg: outn {
++			regulator-name = "outn";
++			regulator-active-discharge = <1>;
++		};
++	};
++};
++
++&blsp_i2c5 {
++	status = "okay";
++
++	touchscreen@5d {
++		compatible = "goodix,gt911";
++		reg = <0x5d>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <13 IRQ_TYPE_EDGE_FALLING>;
++
++		irq-gpios = <&tlmm 13 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&tlmm 12 GPIO_ACTIVE_HIGH>;
++
++		AVDD28-supply = <&pm8916_l17>;
++		VDDIO-supply = <&pm8916_l6>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&tp_default>;
++	};
++};
++
++&camss {
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port@0 {
++			reg = <0>;
++			csiphy0_ep: endpoint {
++				clock-lanes = <1>;
++				data-lanes = <0 2>;
++				remote-endpoint = <&ov8856_ep>;
++			};
++		};
++
++		port@1 {
++			reg = <1>;
++			csiphy1_ep: endpoint {
++				clock-lanes = <1>;
++				data-lanes = <0>;
++				remote-endpoint = <&gc2355_ep>;
++			};
++		};
++	};
++};
++
++&cci {
++	status = "okay";
++};
++
++&cci_i2c0 {
++	rear_vcm: actuator@c {
++		compatible = "dongwoon,dw9718s";
++		reg = <0x0c>;
++		vdd-supply = <&pm8916_l10>;
++		dongwoon,sac-mode = <4>;
++		dongwoon,vcm-prescale = <0>;
++	};
++
++	camera@10 {
++		compatible = "ovti,ov8856";
++		reg = <0x10>;
++
++		clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++		clock-names = "xvclk";
++		assigned-clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++		assigned-clock-rates = <19200000>;
++
++		dovdd-supply = <&pm8916_l6>;
++		avdd-supply = <&cam_avdd_2v8>;
++		dvdd-supply = <&cam_dvdd_1v2>;
++
++		reset-gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
++		lens-focus = <&rear_vcm>;
++		rotation = <90>;
++		orientation = <1>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk0_default &rear_cam_default>;
++
++		port {
++			ov8856_ep: endpoint {
++				clock-lanes = <0>;
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <720000000 360000000>;
++				remote-endpoint = <&csiphy0_ep>;
++			};
++		};
++	};
++
++	camera@3c {
++		compatible = "galaxycore,gc2355";
++		reg = <0x3c>;
++
++		clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++		clock-names = "xclk";
++		assigned-clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++		assigned-clock-rates = <23880000>;
++
++		iovdd-supply = <&pm8916_l6>;
++		avdd-supply = <&cam_avdd_2v8>;
++		dvdd-supply = <&cam_dvdd_1v2>;
++
++		powerdown-gpios = <&tlmm 33 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&tlmm 28 GPIO_ACTIVE_LOW>;
++		rotation = <90>;
++		orientation = <0>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk1_default &front_cam_default>;
++
++		port {
++			gc2355_ep: endpoint {
++				clock-lanes = <0>;
++				data-lanes = <1>;
++				link-frequencies = /bits/ 64 <420000000>;
++				remote-endpoint = <&csiphy1_ep>;
++			};
++		};
++	};
++};
++
++&blsp_uart2 {
++	status = "okay";
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&blsp_uart2_console_default>;
++	pinctrl-1 = <&blsp_uart2_console_sleep>;
++};
++
++&gpu {
++	interconnects = <&bimc MASTER_GRAPHICS_3D &bimc SLAVE_EBI_CH0>;
++	interconnect-names = "gfx-mem";
++	status = "okay";
++};
++
++&mdss {
++	interconnects = <&snoc MASTER_MDP_PORT0 &bimc SLAVE_EBI_CH0>,
++			<&bimc MASTER_AMPSS_M0 &pcnoc SLAVE_DISPLAY_CFG>;
++	interconnect-names = "mdp0-mem", "cpu-cfg";
++	status = "okay";
++};
++
++&mdss_dsi0 {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&mdss_default>;
++	pinctrl-1 = <&mdss_sleep>;
++
++	panel@0 {
++		compatible = "coolpad,b770-otm9605a";
++		reg = <0>;
++
++		vddio-supply = <&pm8916_l6>;
++		vdd-supply = <&pm8916_l17>;
++		vsp-supply = <&reg_lcd_pos>;
++		vsn-supply = <&reg_lcd_neg>;
++
++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
++		backlight-gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&mdss_dsi0_out>;
++			};
++		};
++	};
++};
++
++&mdss_dsi0_out {
++	data-lanes = <0 1>;
++	remote-endpoint = <&panel_in>;
++};
++
++&mdss_dsi0_phy {
++	qcom,dsi-phy-regulator-ldo-mode;
++};
++
++&lpass {
++	status = "okay";
++};
++
++&lpass_codec {
++	status = "okay";
++};
++
++&pm8916_bms {
++	status = "okay";
++
++	monitored-battery = <&battery>;
++	power-supplies = <&pm8916_charger>;
++};
++
++&pm8916_charger {
++	status = "okay";
++
++	monitored-battery = <&battery>;
++	qcom,fast-charge-safe-current = <900000>;
++	qcom,fast-charge-safe-voltage = <4350000>;
++};
++
++&pm8916_codec {
++	status = "okay";
++
++	qcom,micbias1-ext-cap;
++	qcom,micbias-lvl = <2800>;
++	qcom,mbhc-vthreshold-low = <75 150 237 450 500>;
++	qcom,mbhc-vthreshold-high = <75 150 237 450 500>;
++	qcom,hphl-jack-type-normally-open;
++};
++
++&pm8916_resin {
++	status = "okay";
++	linux,code = <KEY_VOLUMEDOWN>;
++};
++
++&pm8916_rpm_regulators {
++	pm8916_l6: l6 {
++		regulator-always-on;
++	};
++
++	pm8916_l10: l10 {
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++	};
++
++	pm8916_l16: l16 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++	};
++
++	pm8916_l17: l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++};
++
++&pm8916_vib {
++	status = "okay";
++};
++
++&sound {
++	status = "okay";
++
++	pinctrl-0 = <&cdc_pdm_default>;
++	pinctrl-1 = <&cdc_pdm_sleep>;
++	pinctrl-names = "default", "sleep";
++
++	model = "coolpad-b770";
++	audio-routing =
++		"AMIC1", "MIC BIAS Internal1",
++		"AMIC2", "MIC BIAS Internal2",
++		"AMIC3", "MIC BIAS Internal3";
++
++	primary-dai-link {
++		link-name = "WCD";
++		cpu {
++			sound-dai = <&lpass MI2S_PRIMARY>;
++		};
++		codec {
++			sound-dai = <&lpass_codec 0>, <&pm8916_codec 0>;
++		};
++	};
++
++	tertiary-dai-link {
++		link-name = "WCD-Capture";
++		cpu {
++			sound-dai = <&lpass MI2S_TERTIARY>;
++		};
++		codec {
++			sound-dai = <&lpass_codec 1>, <&pm8916_codec 1>;
++		};
++	};
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	status = "okay";
++
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&sdc2_default &sdc2_cd_default>;
++	pinctrl-1 = <&sdc2_sleep &sdc2_cd_sleep>;
++
++	cd-gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
++};
++
++&usb {
++	status = "okay";
++	extcon = <&pm8916_charger>, <&usb_id>;
++	usb-role-switch;
++};
++
++&usb_hs_phy {
++	extcon = <&pm8916_charger>;
++};
++
++&venus {
++	status = "okay";
++};
++
++&venus_mem {
++	status = "okay";
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&wcnss_mem {
++	status = "okay";
++};
++
++&tlmm {
++	gpio_keys_default: gpio-keys-default-state {
++		pins = "gpio107";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	usb_id_default: usb-id-default-state {
++		pins = "gpio110";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-pull-up;
++	};
++
++	mdss_default: mdss-default-state {
++		pins = "gpio25", "gpio98";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	mdss_sleep: mdss-sleep-state {
++		pins = "gpio25", "gpio98";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
++	sdc2_cd_default: sdc2-cd-default-state {
++		pins = "gpio38";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	sdc2_cd_sleep: sdc2-cd-sleep-state {
++		pins = "gpio38";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	tps65132_en_default: tps65132-en-default-state {
++		pins = "gpio97";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	light_int_default: light-int-default-state {
++		pins = "gpio113";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	tp_default: tp-default-state {
++		pins = "gpio12", "gpio13";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	flash_led_default: flash-led-default-state {
++		pins = "gpio31";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_mclk0_default: cam-mclk0-default-state {
++		pins = "gpio26";
++		function = "cam_mclk0";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_mclk1_default: cam-mclk1-default-state {
++		pins = "gpio27";
++		function = "cam_mclk1";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_avdd_default: cam-avdd-default-state {
++		pins = "gpio119";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_dvdd_default: cam-dvdd-default-state {
++		pins = "gpio120";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	rear_cam_default: rear-cam-default-state {
++		pins = "gpio34", "gpio35";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
++	front_cam_default: front-cam-default-state {
++		pins = "gpio28", "gpio33";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++};
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index ad20aebea..678571f21 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -1223,5 +1223,14 @@ config DRM_PANEL_XINPENG_XPP055C272
+ 	  Say Y here if you want to enable support for the Xinpeng
+ 	  XPP055C272 controller for 720x1280 LCD panels with MIPI/RGB/SPI
+ 	  system interfaces.
++config DRM_PANEL_COOLPAD_OTM9605A
++	tristate "Coolpad B770 OTM9605A qHD DSI panel"
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	help
++	  Say Y here if you want to enable support for the Coolpad B770
++	  OTM9605A 540x960 MIPI DSI video mode panel.
++
+ source "drivers/gpu/drm/panel/msm8916-generated/Kconfig"
+ endmenu
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 6dc53b397..00eab3f23 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -121,4 +121,5 @@ obj-$(CONFIG_DRM_PANEL_VISIONOX_VTDR6130) += panel-visionox-vtdr6130.o
+ obj-$(CONFIG_DRM_PANEL_VISIONOX_R66451) += panel-visionox-r66451.o
+ obj-$(CONFIG_DRM_PANEL_WIDECHIPS_WS2401) += panel-widechips-ws2401.o
+ obj-$(CONFIG_DRM_PANEL_XINPENG_XPP055C272) += panel-xinpeng-xpp055c272.o
++obj-$(CONFIG_DRM_PANEL_COOLPAD_OTM9605A) += panel-coolpad-otm9605a.o
+ obj-y += msm8916-generated/
+diff --git a/drivers/gpu/drm/panel/panel-coolpad-otm9605a.c b/drivers/gpu/drm/panel/panel-coolpad-otm9605a.c
+new file mode 100644
+index 000000000..c5ffa1401
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-coolpad-otm9605a.c
+@@ -0,0 +1,658 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Copyright (c) 2026 FIXME
++// Generated with linux-mdss-dsi-panel-driver-generator from vendor device tree:
++//   Copyright (c) 2013, The Linux Foundation. All rights reserved. (FIXME)
++
++#include <linux/backlight.h>
++#include <linux/delay.h>
++#include <linux/mod_devicetable.h>
++#include <linux/gpio/consumer.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/spinlock.h>
++#include <linux/workqueue.h>
++#include <linux/regulator/consumer.h>
++
++#include <drm/drm_mipi_dsi.h>
++#include <drm/drm_modes.h>
++#include <drm/drm_panel.h>
++#include <drm/drm_probe_helper.h>
++#include <video/mipi_display.h>
++
++struct otm9605a_lide_550 {
++	struct drm_panel panel;
++	struct mipi_dsi_device *dsi;
++	struct regulator_bulk_data *supplies;
++	struct gpio_desc *reset_gpio;
++	struct gpio_desc *backlight_gpio;
++	struct mutex bl_dsi_lock;
++	spinlock_t bl_state_lock;
++	struct work_struct bl_work;
++	u16 pending_brightness;
++	int last_brightness;
++	bool pending_valid;
++	bool prepared;
++	bool bl_gpio_on;
++};
++
++static const struct regulator_bulk_data otm9605a_lide_550_supplies[] = {
++	{ .supply = "vddio" },
++	{ .supply = "vdd" },
++	{ .supply = "vsp" },
++	{ .supply = "vsn" },
++};
++
++static inline
++struct otm9605a_lide_550 *to_otm9605a_lide_550(struct drm_panel *panel)
++{
++	return container_of_const(panel, struct otm9605a_lide_550, panel);
++}
++
++static void otm9605a_lide_550_reset(struct otm9605a_lide_550 *ctx)
++{
++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
++	msleep(20);
++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++	usleep_range(10000, 11000);
++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
++	msleep(70);
++}
++
++static int otm9605a_lide_550_on(struct otm9605a_lide_550 *ctx)
++{
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++
++	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
++
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xff, 0x96, 0x05, 0x01);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xff, 0x96, 0x05);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xc5);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x03);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x89);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc0, 0x01);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb4);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc0, 0x50);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc1, 0x36, 0x66);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xa0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc1, 0x02);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc4, 0x9c);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x87);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc4, 0x40);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x84);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc4, 0x18);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x91);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x76);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x93);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x03, 0x55, 0x55);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb1);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x28);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xc0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb2);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf5, 0x15, 0x00, 0x15, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb2);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x01);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x90);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xa0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xc0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0x00, 0x00, 0x04, 0x04, 0x04, 0x04, 0x00,
++				     0x00, 0x04, 0x04, 0x04, 0x04, 0x00, 0x00,
++				     0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xd0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x04, 0x04, 0x04, 0x04, 0x00, 0x00, 0x04,
++				     0x04);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xe0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0x04, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xf0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcb,
++				     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++				     0xff, 0xff, 0xff);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc,
++				     0x00, 0x00, 0x26, 0x25, 0x02, 0x06, 0x00,
++				     0x00, 0x0a, 0x0e);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x90);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc,
++				     0x0c, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x26, 0x25,
++				     0x01);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xa0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc,
++				     0x05, 0x00, 0x00, 0x09, 0x0d, 0x0b, 0x0f,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc,
++				     0x00, 0x00, 0x25, 0x26, 0x05, 0x01, 0x00,
++				     0x00, 0x0f, 0x0b);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xc0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc,
++				     0x0d, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x25, 0x26,
++				     0x06);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xd0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc,
++				     0x02, 0x00, 0x00, 0x10, 0x0c, 0x0e, 0x0a,
++				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++				     0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xce,
++				     0x87, 0x03, 0x28, 0x86, 0x03, 0x28, 0x00,
++				     0x0f, 0x00, 0x00, 0x0f, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x90);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xce,
++				     0x33, 0xbe, 0x28, 0x33, 0xbf, 0x28, 0xf0,
++				     0x00, 0x00, 0xf0, 0x00, 0x00, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xa0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xce,
++				     0x38, 0x03, 0x83, 0xc0, 0x8a, 0x18, 0x00,
++				     0x38, 0x02, 0x83, 0xc1, 0x89, 0x18, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xce,
++				     0x38, 0x01, 0x83, 0xc2, 0x88, 0x18, 0x00,
++				     0x38, 0x00, 0x83, 0xc3, 0x87, 0x18, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xc0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xce,
++				     0x30, 0x00, 0x83, 0xc4, 0x86, 0x18, 0x00,
++				     0x30, 0x01, 0x83, 0xc5, 0x85, 0x18, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xd0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xce,
++				     0x30, 0x02, 0x83, 0xc6, 0x84, 0x18, 0x00,
++				     0x30, 0x03, 0x83, 0xc7, 0x83, 0x18, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xc0);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcf,
++				     0x01, 0x01, 0x20, 0x20, 0x00, 0x00, 0x01,
++				     0x00, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xd8, 0x6f, 0x6f);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xe1,
++				     0x02, 0x09, 0x0e, 0x0d, 0x06, 0x0e, 0x0b,
++				     0x0a, 0x04, 0x08, 0x0c, 0x07, 0x0e, 0x0d,
++				     0x06, 0x01);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xe2,
++				     0x02, 0x08, 0x0d, 0x0d, 0x05, 0x0f, 0x0b,
++				     0x09, 0x04, 0x08, 0x0c, 0x07, 0x0e, 0x0d,
++				     0x06, 0x01);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xd6, 0x18);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x80);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xca,
++				     0x80, 0xb9, 0xbe, 0xc3, 0xc8, 0xcd, 0xd2,
++				     0xd7, 0xdc, 0xe1, 0xe6, 0xeb, 0xf0, 0xf5,
++				     0xff, 0xff, 0xc3, 0xff, 0xc3, 0xff, 0xc3,
++				     0xff, 0x05, 0x03, 0x05, 0x03, 0x05, 0x03);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x10);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0xa9, 0xaa, 0x99,
++				     0x99, 0x99, 0x99, 0x99, 0x99, 0x89, 0x78,
++				     0x67, 0x56, 0x45, 0x33);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x11);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0xa9, 0xaa, 0x99,
++				     0x99, 0x99, 0x99, 0x99, 0x99, 0x89, 0x78,
++				     0x67, 0x56, 0x45, 0x33);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x12);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x99, 0x9a, 0x99,
++				     0x99, 0x99, 0x99, 0x99, 0x99, 0x88, 0x88,
++				     0x77, 0x66, 0x45, 0x33);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x13);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x99, 0x89, 0x99,
++				     0x99, 0x99, 0x99, 0x99, 0x99, 0x88, 0x88,
++				     0x78, 0x67, 0x45, 0x33);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x14);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x99, 0x88, 0x99,
++				     0x99, 0x99, 0x99, 0x99, 0x89, 0x88, 0x88,
++				     0x88, 0x77, 0x45, 0x33);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x15);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x99, 0x88, 0x98,
++				     0x99, 0x89, 0x99, 0x99, 0x89, 0x88, 0x88,
++				     0x88, 0x78, 0x46, 0x33);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x16);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x89, 0x88, 0x98,
++				     0x99, 0x89, 0x98, 0x99, 0x89, 0x88, 0x88,
++				     0x88, 0x78, 0x56, 0x34);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x17);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x89, 0x88, 0x88,
++				     0x98, 0x99, 0x88, 0x99, 0x89, 0x88, 0x88,
++				     0x88, 0x88, 0x57, 0x34);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x18);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x89, 0x88, 0x88,
++				     0x88, 0x98, 0x99, 0x99, 0x88, 0x88, 0x88,
++				     0x88, 0x77, 0x67, 0x45);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x19);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x89, 0x88, 0x88,
++				     0x88, 0x88, 0x98, 0x99, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x67, 0x45);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x1a);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x99, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x88, 0x99, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x77, 0x55);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x1b);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x89, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x98, 0x88, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x77, 0x57);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x1c);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x99, 0x99, 0x88, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x98, 0x88, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x88, 0x56);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x1d);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc8,
++				     0x80, 0x98, 0x99, 0x88, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88,
++				     0x88, 0x88, 0x88, 0x67);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc7, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb1);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc6, 0x06);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0xb4);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc6, 0x10);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xec,
++				     0x40, 0x43, 0x34, 0x44, 0x43, 0x34, 0x44,
++				     0x43, 0x34, 0x44, 0x43, 0x34, 0x44, 0x43,
++				     0x34, 0x44, 0x34, 0x44, 0x43, 0x34, 0x44,
++				     0x43, 0x34, 0x44, 0x43, 0x34, 0x44, 0x43,
++				     0x34, 0x44, 0x43, 0x34, 0x04);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xed,
++				     0x40, 0x44, 0x44, 0x34, 0x44, 0x44, 0x44,
++				     0x44, 0x44, 0x44, 0x43, 0x44, 0x44, 0x44,
++				     0x44, 0x44, 0x34, 0x44, 0x44, 0x44, 0x44,
++				     0x44, 0x34, 0x44, 0x44, 0x44, 0x44, 0x44,
++				     0x44, 0x43, 0x44, 0x44, 0x04);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xee,
++				     0x40, 0x43, 0x34, 0x34, 0x44, 0x43, 0x34,
++				     0x44, 0x43, 0x34, 0x34, 0x44, 0x43, 0x34,
++				     0x44, 0x43, 0x34, 0x34, 0x44, 0x43, 0x34,
++				     0x44, 0x43, 0x43, 0x34, 0x44, 0x43, 0x34,
++				     0x44, 0x43, 0x43, 0x34, 0x04);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x00, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xff, 0xff, 0xff, 0xff);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x51, 0x00);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x53, 0x24);
++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x55, 0x00);
++	mipi_dsi_dcs_exit_sleep_mode_multi(&dsi_ctx);
++	mipi_dsi_msleep(&dsi_ctx, 120);
++	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
++	mipi_dsi_msleep(&dsi_ctx, 20);
++
++	return dsi_ctx.accum_err;
++}
++
++static int otm9605a_lide_550_off(struct otm9605a_lide_550 *ctx)
++{
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++
++	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++
++	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
++	mipi_dsi_msleep(&dsi_ctx, 50);
++	mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
++	mipi_dsi_msleep(&dsi_ctx, 120);
++
++	return dsi_ctx.accum_err;
++}
++
++static int otm9605a_lide_550_prepare(struct drm_panel *panel)
++{
++	struct otm9605a_lide_550 *ctx = to_otm9605a_lide_550(panel);
++	struct device *dev = &ctx->dsi->dev;
++	unsigned long flags;
++	int ret;
++
++	mutex_lock(&ctx->bl_dsi_lock);
++
++	ret = regulator_bulk_enable(ARRAY_SIZE(otm9605a_lide_550_supplies), ctx->supplies);
++	if (ret < 0) {
++		dev_err(dev, "Failed to enable regulators: %d\n", ret);
++		mutex_unlock(&ctx->bl_dsi_lock);
++		return ret;
++	}
++
++	otm9605a_lide_550_reset(ctx);
++
++	ret = otm9605a_lide_550_on(ctx);
++	if (ret < 0) {
++		dev_err(dev, "Failed to initialize panel: %d\n", ret);
++		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++		regulator_bulk_disable(ARRAY_SIZE(otm9605a_lide_550_supplies), ctx->supplies);
++		mutex_unlock(&ctx->bl_dsi_lock);
++		return ret;
++	}
++
++	spin_lock_irqsave(&ctx->bl_state_lock, flags);
++	ctx->prepared = true;
++	ctx->pending_valid = false;
++	spin_unlock_irqrestore(&ctx->bl_state_lock, flags);
++
++	ctx->bl_gpio_on = false;
++	ctx->last_brightness = -1;
++	mutex_unlock(&ctx->bl_dsi_lock);
++
++	return 0;
++}
++
++static int otm9605a_lide_550_unprepare(struct drm_panel *panel)
++{
++	struct otm9605a_lide_550 *ctx = to_otm9605a_lide_550(panel);
++	struct device *dev = &ctx->dsi->dev;
++	unsigned long flags;
++	int ret;
++
++	spin_lock_irqsave(&ctx->bl_state_lock, flags);
++	ctx->prepared = false;
++	ctx->pending_valid = false;
++	spin_unlock_irqrestore(&ctx->bl_state_lock, flags);
++
++	cancel_work_sync(&ctx->bl_work);
++
++	mutex_lock(&ctx->bl_dsi_lock);
++	if (ctx->bl_gpio_on) {
++		gpiod_set_value_cansleep(ctx->backlight_gpio, 0);
++		ctx->bl_gpio_on = false;
++	}
++	ctx->last_brightness = -1;
++
++	ret = otm9605a_lide_550_off(ctx);
++	if (ret < 0)
++		dev_err(dev, "Failed to un-initialize panel: %d\n", ret);
++
++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++	regulator_bulk_disable(ARRAY_SIZE(otm9605a_lide_550_supplies), ctx->supplies);
++	mutex_unlock(&ctx->bl_dsi_lock);
++
++	return 0;
++}
++
++static const struct drm_display_mode otm9605a_lide_550_mode = {
++	.clock = (540 + 52 + 4 + 48) * (960 + 18 + 2 + 14) * 60 / 1000,
++	.hdisplay = 540,
++	.hsync_start = 540 + 52,
++	.hsync_end = 540 + 52 + 4,
++	.htotal = 540 + 52 + 4 + 48,
++	.vdisplay = 960,
++	.vsync_start = 960 + 18,
++	.vsync_end = 960 + 18 + 2,
++	.vtotal = 960 + 18 + 2 + 14,
++	.width_mm = 68,
++	.height_mm = 120,
++	.type = DRM_MODE_TYPE_DRIVER,
++};
++
++static int otm9605a_lide_550_get_modes(struct drm_panel *panel,
++				       struct drm_connector *connector)
++{
++	return drm_connector_helper_get_modes_fixed(connector, &otm9605a_lide_550_mode);
++}
++
++static const struct drm_panel_funcs otm9605a_lide_550_panel_funcs = {
++	.prepare = otm9605a_lide_550_prepare,
++	.unprepare = otm9605a_lide_550_unprepare,
++	.get_modes = otm9605a_lide_550_get_modes,
++};
++
++static int otm9605a_lide_550_set_bl_dcs(struct otm9605a_lide_550 *ctx, u8 level)
++{
++	struct mipi_dsi_device *dsi = ctx->dsi;
++	ssize_t ret;
++
++	/*
++	 * OTM9605A expects an 8-bit 1-param DCS 0x51 write; sending it in LP mode
++	 * during BLLP avoids HS clock-lane transitions in non-continuous video mode.
++	 */
++	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
++	ret = mipi_dsi_dcs_write(dsi, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
++				 &level, sizeof(level));
++	return ret < 0 ? (int)ret : 0;
++}
++
++static void otm9605a_lide_550_bl_work(struct work_struct *work)
++{
++	struct otm9605a_lide_550 *ctx =
++		container_of(work, struct otm9605a_lide_550, bl_work);
++	struct mipi_dsi_device *dsi = ctx->dsi;
++	unsigned long flags;
++	u16 brightness;
++	bool valid;
++	int ret;
++
++	for (;;) {
++		spin_lock_irqsave(&ctx->bl_state_lock, flags);
++		valid = ctx->pending_valid && ctx->prepared;
++		brightness = ctx->pending_brightness;
++		ctx->pending_valid = false;
++		spin_unlock_irqrestore(&ctx->bl_state_lock, flags);
++
++		if (!valid)
++			break;
++
++		mutex_lock(&ctx->bl_dsi_lock);
++		if (ctx->prepared && (ctx->last_brightness != brightness || !ctx->bl_gpio_on)) {
++			ret = otm9605a_lide_550_set_bl_dcs(ctx, brightness);
++			if (ret < 0) {
++				dev_dbg(&dsi->dev, "Failed to update brightness: %d\n", ret);
++			} else {
++				ctx->last_brightness = brightness;
++				if (!ctx->bl_gpio_on) {
++					gpiod_set_value_cansleep(ctx->backlight_gpio, 1);
++					ctx->bl_gpio_on = true;
++				}
++			}
++		}
++		mutex_unlock(&ctx->bl_dsi_lock);
++	}
++}
++
++static int otm9605a_lide_550_bl_update_status(struct backlight_device *bl)
++{
++	struct mipi_dsi_device *dsi = bl_get_data(bl);
++	struct otm9605a_lide_550 *ctx = mipi_dsi_get_drvdata(dsi);
++	u16 brightness = backlight_get_brightness(bl);
++	unsigned long flags;
++	bool prepared;
++	int ret = 0;
++
++	spin_lock_irqsave(&ctx->bl_state_lock, flags);
++	prepared = ctx->prepared;
++	if (!prepared) {
++		ctx->pending_valid = false;
++	} else if (brightness == 0) {
++		ctx->pending_valid = false;
++	} else {
++		ctx->pending_brightness = brightness;
++		ctx->pending_valid = true;
++		schedule_work(&ctx->bl_work);
++	}
++	spin_unlock_irqrestore(&ctx->bl_state_lock, flags);
++
++	if (!prepared || brightness > 0)
++		return 0;
++
++	cancel_work_sync(&ctx->bl_work);
++
++	mutex_lock(&ctx->bl_dsi_lock);
++	if (ctx->prepared) {
++		if (ctx->bl_gpio_on) {
++			gpiod_set_value_cansleep(ctx->backlight_gpio, 0);
++			ctx->bl_gpio_on = false;
++		}
++		if (ctx->last_brightness != 0) {
++			ret = otm9605a_lide_550_set_bl_dcs(ctx, 0);
++			if (ret == 0)
++				ctx->last_brightness = 0;
++		}
++	}
++	mutex_unlock(&ctx->bl_dsi_lock);
++
++	return ret < 0 ? ret : 0;
++}
++
++static const struct backlight_ops otm9605a_lide_550_bl_ops = {
++	.update_status = otm9605a_lide_550_bl_update_status,
++};
++
++static struct backlight_device *
++otm9605a_lide_550_create_backlight(struct mipi_dsi_device *dsi)
++{
++	struct device *dev = &dsi->dev;
++	const struct backlight_properties props = {
++		.type = BACKLIGHT_RAW,
++		.brightness = 255,
++		.max_brightness = 255,
++	};
++
++	return devm_backlight_device_register(dev, dev_name(dev), dev, dsi,
++					      &otm9605a_lide_550_bl_ops, &props);
++}
++
++static int otm9605a_lide_550_probe(struct mipi_dsi_device *dsi)
++{
++	struct device *dev = &dsi->dev;
++	struct otm9605a_lide_550 *ctx;
++	int ret;
++
++	ctx = devm_drm_panel_alloc(dev, struct otm9605a_lide_550, panel,
++				   &otm9605a_lide_550_panel_funcs,
++				   DRM_MODE_CONNECTOR_DSI);
++	if (IS_ERR(ctx))
++		return PTR_ERR(ctx);
++
++	ret = devm_regulator_bulk_get_const(dev,
++					    ARRAY_SIZE(otm9605a_lide_550_supplies),
++					    otm9605a_lide_550_supplies,
++					    &ctx->supplies);
++	if (ret < 0)
++		return ret;
++
++	ctx->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(ctx->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
++				     "Failed to get reset-gpios\n");
++
++	ctx->backlight_gpio = devm_gpiod_get(dev, "backlight", GPIOD_OUT_LOW);
++	if (IS_ERR(ctx->backlight_gpio))
++		return dev_err_probe(dev, PTR_ERR(ctx->backlight_gpio),
++				     "Failed to get backlight-gpios\n");
++
++	ctx->dsi = dsi;
++	mutex_init(&ctx->bl_dsi_lock);
++	spin_lock_init(&ctx->bl_state_lock);
++	INIT_WORK(&ctx->bl_work, otm9605a_lide_550_bl_work);
++	ctx->last_brightness = -1;
++	mipi_dsi_set_drvdata(dsi, ctx);
++
++	dsi->lanes = 2;
++	dsi->format = MIPI_DSI_FMT_RGB888;
++	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST |
++			  MIPI_DSI_MODE_VIDEO_HSE | MIPI_DSI_MODE_NO_EOT_PACKET |
++			  MIPI_DSI_CLOCK_NON_CONTINUOUS | MIPI_DSI_MODE_LPM;
++
++	ctx->panel.prepare_prev_first = true;
++
++	ctx->panel.backlight = otm9605a_lide_550_create_backlight(dsi);
++	if (IS_ERR(ctx->panel.backlight))
++		return dev_err_probe(dev, PTR_ERR(ctx->panel.backlight),
++				     "Failed to create backlight\n");
++
++	drm_panel_add(&ctx->panel);
++
++	ret = mipi_dsi_attach(dsi);
++	if (ret < 0) {
++		drm_panel_remove(&ctx->panel);
++		return dev_err_probe(dev, ret, "Failed to attach to DSI host\n");
++	}
++
++	return 0;
++}
++
++static void otm9605a_lide_550_remove(struct mipi_dsi_device *dsi)
++{
++	struct otm9605a_lide_550 *ctx = mipi_dsi_get_drvdata(dsi);
++	int ret;
++
++	ret = mipi_dsi_detach(dsi);
++	if (ret < 0)
++		dev_err(&dsi->dev, "Failed to detach from DSI host: %d\n", ret);
++
++	drm_panel_remove(&ctx->panel);
++
++	spin_lock_irq(&ctx->bl_state_lock);
++	ctx->prepared = false;
++	ctx->pending_valid = false;
++	spin_unlock_irq(&ctx->bl_state_lock);
++	cancel_work_sync(&ctx->bl_work);
++	mutex_destroy(&ctx->bl_dsi_lock);
++}
++
++static const struct of_device_id otm9605a_lide_550_of_match[] = {
++	{ .compatible = "coolpad,b770-otm9605a" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, otm9605a_lide_550_of_match);
++
++static struct mipi_dsi_driver otm9605a_lide_550_driver = {
++	.probe = otm9605a_lide_550_probe,
++	.remove = otm9605a_lide_550_remove,
++	.driver = {
++		.name = "panel-coolpad-otm9605a",
++		.of_match_table = otm9605a_lide_550_of_match,
++	},
++};
++module_mipi_dsi_driver(otm9605a_lide_550_driver);
++
++MODULE_AUTHOR("linux-mdss-dsi-panel-driver-generator <fix@me>"); // FIXME
++MODULE_DESCRIPTION("DRM driver for LCD_TYPE_OTM9605A_LIDE_QHD_550");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index db6da9937..a3bbc7a68 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -2133,7 +2133,8 @@ int msm_dsi_host_xfer_prepare(struct mipi_dsi_host *host,
+ 	 * mdp clock need to be enabled to receive dsi interrupt
+ 	 */
+ 	pm_runtime_get_sync(&msm_host->pdev->dev);
+-	cfg_hnd->ops->link_clk_set_rate(msm_host);
++	if (!msm_host->enabled)
++		cfg_hnd->ops->link_clk_set_rate(msm_host);
+ 	cfg_hnd->ops->link_clk_enable(msm_host);
+ 
+ 	/* TODO: vote for bus bandwidth */
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c
+index d00e415b9..711aca556 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_28nm.c
+@@ -114,6 +114,68 @@ static void pll_28nm_software_reset(struct dsi_pll_28nm *pll_28nm)
+ /*
+  * Clock Callbacks
+  */
++/*
++ * Compute the quantized VCO frequency matching dsi_pll_28nm_clk_recalc_rate()
++ * so clk_round_rate()/determine_rate() and set_rate() agree exactly.
++ */
++/*
++ * Compute quantized VCO frequency <= rate matching recalc_rate().
++ * Note clk_byte2_determine_rate() uses DIV_ROUND_UP(2 * parent_rate, rate),
++ * so returning even 1 Hz above the requested rate forces a /1.5 divider.
++ * Adding <=1024 Hz slack before dividing recovers the sub-step (<600 Hz)
++ * SDM truncation loss so calc_vco(calc_vco(r)) == calc_vco(r).
++ */
++static unsigned long dsi_pll_28nm_calc_vco(unsigned long rate,
++					   u32 *refclk_cfg,
++					   u32 *frac_n_mode,
++					   unsigned long *div_fbx1000,
++					   u32 *frac_n_value,
++					   unsigned long *gen_vco_clk)
++{
++	unsigned long rem, step, gen_clk, div_fb, vco_ref, actual;
++	u32 ref_cfg, frac_mode, frac_val, dc_off;
++
++	rem = rate % VCO_REF_CLK_RATE;
++	if (rem) {
++		ref_cfg = DSI_28nm_PHY_PLL_REFCLK_CFG_DBLR;
++		frac_mode = 1;
++		step = VCO_REF_CLK_RATE / 500;
++		div_fb = (rate + 1024) / step;
++		vco_ref = 2 * VCO_REF_CLK_RATE;
++	} else {
++		ref_cfg = 0x0;
++		frac_mode = 0;
++		step = VCO_REF_CLK_RATE / 1000;
++		div_fb = rate / step;
++		vco_ref = VCO_REF_CLK_RATE;
++	}
++
++	while (1) {
++		gen_clk = div_fb * step;
++		rem = div_fb % 1000;
++		frac_val = frac_mode ? ((rem << 16) / 1000) : 0;
++		dc_off = ((u32)(div_fb / 1000) & 0x3f) - 1;
++		actual = vco_ref * (dc_off + 1) +
++			 (frac_mode ? mult_frac(vco_ref, frac_val, BIT(16)) : 0);
++		if (actual <= rate || div_fb <= 1000)
++			break;
++		div_fb--;
++	}
++
++	if (refclk_cfg)
++		*refclk_cfg = ref_cfg;
++	if (frac_n_mode)
++		*frac_n_mode = frac_mode;
++	if (div_fbx1000)
++		*div_fbx1000 = div_fb;
++	if (frac_n_value)
++		*frac_n_value = frac_val;
++	if (gen_vco_clk)
++		*gen_vco_clk = gen_clk;
++
++	return actual;
++}
++
+ static int dsi_pll_28nm_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 		unsigned long parent_rate)
+ {
+@@ -124,7 +186,6 @@ static int dsi_pll_28nm_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 	u32 refclk_cfg, frac_n_mode, frac_n_value;
+ 	u32 sdm_cfg0, sdm_cfg1, sdm_cfg2, sdm_cfg3;
+ 	u32 cal_cfg10, cal_cfg11;
+-	u32 rem;
+ 	int i;
+ 
+ 	VERB("rate=%lu, parent's=%lu", rate, parent_rate);
+@@ -147,29 +208,15 @@ static int dsi_pll_28nm_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 	writel(0x70, base + REG_DSI_28nm_PHY_PLL_LPFC1_CFG);
+ 	writel(0x15, base + REG_DSI_28nm_PHY_PLL_LPFC2_CFG);
+ 
+-	rem = rate % VCO_REF_CLK_RATE;
+-	if (rem) {
+-		refclk_cfg = DSI_28nm_PHY_PLL_REFCLK_CFG_DBLR;
+-		frac_n_mode = 1;
+-		div_fbx1000 = rate / (VCO_REF_CLK_RATE / 500);
+-		gen_vco_clk = div_fbx1000 * (VCO_REF_CLK_RATE / 500);
+-	} else {
+-		refclk_cfg = 0x0;
+-		frac_n_mode = 0;
+-		div_fbx1000 = rate / (VCO_REF_CLK_RATE / 1000);
+-		gen_vco_clk = div_fbx1000 * (VCO_REF_CLK_RATE / 1000);
+-	}
++	dsi_pll_28nm_calc_vco(rate, &refclk_cfg, &frac_n_mode,
++			      &div_fbx1000, &frac_n_value, &gen_vco_clk);
+ 
+ 	DBG("refclk_cfg = %d", refclk_cfg);
+ 
+-	rem = div_fbx1000 % 1000;
+-	frac_n_value = (rem << 16) / 1000;
+-
+ 	DBG("div_fb = %lu", div_fbx1000);
+ 	DBG("frac_n_value = %d", frac_n_value);
+ 
+ 	DBG("Generated VCO Clock: %lu", gen_vco_clk);
+-	rem = 0;
+ 	sdm_cfg1 = readl(base + REG_DSI_28nm_PHY_PLL_SDM_CFG1);
+ 	sdm_cfg1 &= ~DSI_28nm_PHY_PLL_SDM_CFG1_DC_OFFSET__MASK;
+ 	if (frac_n_mode) {
+@@ -537,10 +584,12 @@ static int dsi_pll_28nm_clk_determine_rate(struct clk_hw *hw,
+ 					   struct clk_rate_request *req)
+ {
+ 	struct dsi_pll_28nm *pll_28nm = to_pll_28nm(hw);
++	unsigned long min_rate = pll_28nm->phy->cfg->min_pll_rate;
++	unsigned long max_rate = pll_28nm->phy->cfg->max_pll_rate;
+ 
+-	req->rate = clamp_t(unsigned long, req->rate,
+-			    pll_28nm->phy->cfg->min_pll_rate,
+-			    pll_28nm->phy->cfg->max_pll_rate);
++	req->rate = clamp_t(unsigned long, req->rate, min_rate, max_rate);
++	req->rate = dsi_pll_28nm_calc_vco(req->rate, NULL, NULL, NULL, NULL, NULL);
++	req->rate = clamp_t(unsigned long, req->rate, min_rate, max_rate);
+ 
+ 	return 0;
+ }
+diff --git a/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c b/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c
+index c4624a49b..85eab0398 100644
+--- a/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c
++++ b/drivers/gpu/drm/msm/disp/mdp5/mdp5_plane.c
+@@ -212,6 +212,20 @@ static int mdp5_plane_atomic_check_with_state(struct drm_crtc_state *crtc_state,
+ 	if (ret)
+ 		return ret;
+ 
++	/*
++	 * When committing a duplicated atomic state (e.g. drm_atomic_helper_resume()),
++	 * stale hwpipe pointers carried over from before disable_all() do not match
++	 * old_state/global_state anymore. Sync starting pipe ownership to old_state.
++	 */
++	if (old_state) {
++		struct mdp5_plane_state *old_mdp5_state = to_mdp5_plane_state(old_state);
++
++		if (mdp5_state->hwpipe != old_mdp5_state->hwpipe)
++			mdp5_state->hwpipe = old_mdp5_state->hwpipe;
++		if (mdp5_state->r_hwpipe != old_mdp5_state->r_hwpipe)
++			mdp5_state->r_hwpipe = old_mdp5_state->r_hwpipe;
++	}
++
+ 	if (plane_enabled(state)) {
+ 		unsigned int rotation;
+ 		const struct msm_format *format;
+diff --git a/sound/soc/codecs/msm8916-wcd-analog.c b/sound/soc/codecs/msm8916-wcd-analog.c
+index b0934faa7..9b76baaff 100644
+--- a/sound/soc/codecs/msm8916-wcd-analog.c
++++ b/sound/soc/codecs/msm8916-wcd-analog.c
+@@ -11,6 +11,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/mutex.h>
+ #include <sound/soc.h>
+ #include <sound/pcm.h>
+ #include <sound/pcm_params.h>
+@@ -294,6 +295,7 @@ struct pm8916_wcd_analog_priv {
+ 	/* special event to detect accessory type */
+ 	int	mbhc_btn0_released;
+ 	bool	detect_accessory_type;
++	struct mutex mbhc_lock;
+ 	struct clk *mclk;
+ 	struct snd_soc_component *component;
+ 	struct regulator_bulk_data supplies[ARRAY_SIZE(supply_names)];
+@@ -998,7 +1000,9 @@ static int pm8916_wcd_analog_set_jack(struct snd_soc_component *component,
+ 		}
+ 	}
+ 
++	mutex_lock(&wcd->mbhc_lock);
+ 	wcd->jack = jack;
++	mutex_unlock(&wcd->mbhc_lock);
+ 
+ 	return 0;
+ }
+@@ -1007,6 +1011,8 @@ static irqreturn_t mbhc_btn_release_irq_handler(int irq, void *arg)
+ {
+ 	struct pm8916_wcd_analog_priv *priv = arg;
+ 
++	mutex_lock(&priv->mbhc_lock);
++
+ 	if (priv->detect_accessory_type) {
+ 		struct snd_soc_component *component = priv->component;
+ 		u32 val = snd_soc_component_read(component, CDC_A_MBHC_RESULT_1);
+@@ -1015,10 +1021,14 @@ static irqreturn_t mbhc_btn_release_irq_handler(int irq, void *arg)
+ 		if ((val != -1) && !(val & CDC_A_MBHC_RESULT_1_BTN_RESULT_MASK))
+ 			priv->mbhc_btn0_released = true;
+ 
+-	} else {
++		if (priv->jack)
++			snd_soc_jack_report(priv->jack, 0, btn_mask);
++	} else if (priv->jack) {
+ 		snd_soc_jack_report(priv->jack, 0, btn_mask);
+ 	}
+ 
++	mutex_unlock(&priv->mbhc_lock);
++
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -1028,6 +1038,17 @@ static irqreturn_t mbhc_btn_press_irq_handler(int irq, void *arg)
+ 	struct snd_soc_component *component = priv->component;
+ 	u32 btn_result;
+ 
++	mutex_lock(&priv->mbhc_lock);
++
++	/*
++	 * Ignore headset button interrupts until mechanical jack insertion has
++	 * settled; otherwise spurious hits while unplugged can stick volume keys.
++	 */
++	if (!priv->jack || priv->detect_accessory_type) {
++		mutex_unlock(&priv->mbhc_lock);
++		return IRQ_HANDLED;
++	}
++
+ 	btn_result = snd_soc_component_read(component, CDC_A_MBHC_RESULT_1) &
+ 				  CDC_A_MBHC_RESULT_1_BTN_RESULT_MASK;
+ 
+@@ -1045,10 +1066,7 @@ static irqreturn_t mbhc_btn_press_irq_handler(int irq, void *arg)
+ 		snd_soc_jack_report(priv->jack, SND_JACK_BTN_1, btn_mask);
+ 		break;
+ 	case 0x0:
+-		/* handle BTN_0 specially for type detection */
+-		if (!priv->detect_accessory_type)
+-			snd_soc_jack_report(priv->jack,
+-					    SND_JACK_BTN_0, btn_mask);
++		snd_soc_jack_report(priv->jack, SND_JACK_BTN_0, btn_mask);
+ 		break;
+ 	default:
+ 		dev_err(component->dev,
+@@ -1056,6 +1074,8 @@ static irqreturn_t mbhc_btn_press_irq_handler(int irq, void *arg)
+ 		break;
+ 	}
+ 
++	mutex_unlock(&priv->mbhc_lock);
++
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -1108,12 +1128,18 @@ static irqreturn_t pm8916_mbhc_switch_irq_handler(int irq, void *arg)
+ 	bool ins = false;
+ 	int report;
+ 
++	mutex_lock(&priv->mbhc_lock);
++
+ 	if (snd_soc_component_read(component, CDC_A_MBHC_DET_CTL_1) &
+ 				CDC_A_MBHC_DET_CTL_MECH_DET_TYPE_MASK)
+ 		ins = true;
+ 
+ 	report = pm8916_wcd_analog_switch_check(priv, ins);
+-	snd_soc_jack_report(priv->jack, report, hs_jack_mask);
++	if (priv->jack)
++		snd_soc_jack_report(priv->jack, report,
++				    ins ? hs_jack_mask : (hs_jack_mask | btn_mask));
++
++	mutex_unlock(&priv->mbhc_lock);
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -1122,8 +1148,13 @@ static int pm8916_wcd_analog_jack_status_check(void *data)
+ {
+ 	struct pm8916_wcd_analog_priv *wcd = data;
+ 	bool ins = gpiod_get_value_cansleep(wcd->jack_gpio.desc);
++	int report;
+ 
+-	return pm8916_wcd_analog_switch_check(wcd, ins);
++	mutex_lock(&wcd->mbhc_lock);
++	report = pm8916_wcd_analog_switch_check(wcd, ins);
++	mutex_unlock(&wcd->mbhc_lock);
++
++	return report;
+ }
+ 
+ static struct snd_soc_dai_driver pm8916_wcd_analog_dai[] = {
+@@ -1230,6 +1261,9 @@ static int pm8916_wcd_analog_spmi_probe(struct platform_device *pdev)
+ 	if (!priv)
+ 		return -ENOMEM;
+ 
++	mutex_init(&priv->mbhc_lock);
++	priv->detect_accessory_type = true;
++
+ 	ret = pm8916_wcd_analog_parse_dt(dev, priv);
+ 	if (ret < 0)
+ 		return ret;
+diff --git a/drivers/rpmsg/qcom_smd.c b/drivers/rpmsg/qcom_smd.c
+index e1eb450f4..d7843a900 100644
+--- a/drivers/rpmsg/qcom_smd.c
++++ b/drivers/rpmsg/qcom_smd.c
+@@ -1416,8 +1416,18 @@ static int qcom_smd_parse_edge(struct device *dev,
+ 		goto put_node;
+ 	}
+ 
++	unsigned long irq_flags = IRQF_TRIGGER_RISING;
++
++	/*
++	 * RPM SMD requests may be issued in suspend_noirq/resume_noirq (e.g. by
++	 * rpmpd); keep the RPM edge IRQ unmasked during noirq phases so acks arrive.
++	 */
++	if (dev->parent && dev->parent->of_node &&
++	    of_device_is_compatible(dev->parent->of_node, "qcom,rpm-proc"))
++		irq_flags |= IRQF_NO_SUSPEND;
++
+ 	ret = devm_request_irq(dev, irq,
+-			       qcom_smd_edge_intr, IRQF_TRIGGER_RISING,
++			       qcom_smd_edge_intr, irq_flags,
+ 			       node->name, edge);
+ 	if (ret) {
+ 		dev_err(dev, "failed to request smd irq\n");
+diff --git a/drivers/soc/qcom/smd-rpm.c b/drivers/soc/qcom/smd-rpm.c
+index f2b3e02ab..df7fdf45a 100644
+--- a/drivers/soc/qcom/smd-rpm.c
++++ b/drivers/soc/qcom/smd-rpm.c
+@@ -127,6 +127,8 @@ int qcom_rpm_smd_write(struct qcom_smd_rpm *rpm,
+ 	pkt->req.data_len = cpu_to_le32(count);
+ 	memcpy(pkt->payload, buf, count);
+ 
++	reinit_completion(&rpm->ack);
++
+ 	ret = rpmsg_send(rpm->rpm_channel, pkt, size);
+ 	if (ret)
+ 		goto out;
+diff --git a/drivers/net/wireless/ath/wcn36xx/main.c b/drivers/net/wireless/ath/wcn36xx/main.c
+index c3f086087..36ef6bbf2 100644
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -1438,7 +1438,12 @@ static int wcn36xx_init_ieee80211(struct wcn36xx *wcn)
+ 		BIT(NL80211_IFTYPE_MESH_POINT);
+ 
+ 	wcn->hw->wiphy->bands[NL80211_BAND_2GHZ] = &wcn_band_2ghz;
+-	if (wcn->rf_id != RF_IRIS_WCN3620)
++	/* WCN3620 stock WCNSS firmware rejects 40 MHz bonding on 2.4 GHz */
++	if (wcn->rf_id == RF_IRIS_WCN3620)
++		wcn_band_2ghz.ht_cap.cap &= ~(IEEE80211_HT_CAP_DSSSCCK40 |
++					      IEEE80211_HT_CAP_SGI_40 |
++					      IEEE80211_HT_CAP_SUP_WIDTH_20_40);
++	else
+ 		wcn->hw->wiphy->bands[NL80211_BAND_5GHZ] = &wcn_band_5ghz;
+ 
+ 	if (wcn->rf_id == RF_IRIS_WCN3680)
+diff --git a/drivers/clk/qcom/gcc-msm8916.c b/drivers/clk/qcom/gcc-msm8916.c
+index 9c7c6b23c..f98384fae 100644
+--- a/drivers/clk/qcom/gcc-msm8916.c
++++ b/drivers/clk/qcom/gcc-msm8916.c
+@@ -849,6 +849,7 @@ static struct clk_rcg2 jpeg0_clk_src = {
+ 
+ static const struct freq_tbl ftbl_gcc_camss_mclk0_1_clk[] = {
+ 	F(9600000, P_XO, 2, 0, 0),
++	F(19200000, P_XO, 1, 0, 0),
+ 	F(23880000, P_GPLL0, 1, 2, 67),
+ 	F(66670000, P_GPLL0, 12, 0, 0),
+ 	{ }
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+index 5eb1e0e0a..677816d39 100644
+--- a/drivers/media/i2c/Kconfig
++++ b/drivers/media/i2c/Kconfig
+@@ -110,6 +110,16 @@ config VIDEO_GC2145
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called gc2145.
+ 
++config VIDEO_GC2355
++	select V4L2_CCI_I2C
++	tristate "GalaxyCore GC2355 sensor support"
++	help
++	  This is a V4L2 sensor-level driver for GalaxyCore GC2355
++	  2 Mpixel raw Bayer camera.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called gc2355.
++
+ config VIDEO_HI556
+ 	tristate "Hynix Hi-556 sensor support"
+ 	help
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+index a3a6396df..ae83b15a2 100644
+--- a/drivers/media/i2c/Makefile
++++ b/drivers/media/i2c/Makefile
+@@ -42,6 +42,7 @@ obj-$(CONFIG_VIDEO_GC0310) += gc0310.o
+ obj-$(CONFIG_VIDEO_GC05A2) += gc05a2.o
+ obj-$(CONFIG_VIDEO_GC08A3) += gc08a3.o
+ obj-$(CONFIG_VIDEO_GC2145) += gc2145.o
++obj-$(CONFIG_VIDEO_GC2355) += gc2355.o
+ obj-$(CONFIG_VIDEO_HI556) += hi556.o
+ obj-$(CONFIG_VIDEO_HI846) += hi846.o
+ obj-$(CONFIG_VIDEO_HI847) += hi847.o
+diff --git a/drivers/media/i2c/gc2355.c b/drivers/media/i2c/gc2355.c
+new file mode 100755
+index 000000000..26863019f
+--- /dev/null
++++ b/drivers/media/i2c/gc2355.c
+@@ -0,0 +1,884 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * A V4L2 driver for GalaxyCore GC2355 2MP raw Bayer camera sensor.
++ *
++ * Copyright (C) 2026 Coolpad B770 Mainline Port
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/pm_runtime.h>
++#include <linux/regulator/consumer.h>
++#include <linux/units.h>
++
++#include <media/v4l2-cci.h>
++#include <media/v4l2-ctrls.h>
++#include <media/v4l2-device.h>
++#include <media/v4l2-fwnode.h>
++#include <media/v4l2-mediabus.h>
++
++#define GC2355_CHIP_ID			0x2355
++
++#define GC2355_REG_EXPOSURE		CCI_REG16(0x03)
++#define GC2355_REG_VBLANK		CCI_REG16(0x07)
++#define GC2355_REG_ANALOG_MODE1		CCI_REG8(0x17)
++#define GC2355_ANALOG_MODE1_BASE	0x14
++#define GC2355_ANALOG_MODE1_HFLIP	BIT(0)
++#define GC2355_ANALOG_MODE1_VFLIP	BIT(1)
++#define GC2355_REG_CROP_Y		CCI_REG16(0x91)
++#define GC2355_REG_CROP_X		CCI_REG16(0x93)
++#define GC2355_REG_GLOBAL_GAIN_H	CCI_REG8(0xb1)
++#define GC2355_REG_GLOBAL_GAIN_L	CCI_REG8(0xb2)
++#define GC2355_REG_ANALOG_GAIN		CCI_REG8(0xb6)
++#define GC2355_REG_CHIP_ID		CCI_REG16(0xf0)
++#define GC2355_REG_PAGE_SELECT		CCI_REG8(0xfe)
++
++#define GC2355_REG_P3_CSI2_MODE		CCI_REG8(0x10)
++
++#define GC2355_XCLK_FREQ		23880000
++#define GC2355_LINK_FREQ_420MHZ		420000000LL
++#define GC2355_PIXEL_RATE		84000000ULL
++
++#define GC2355_NATIVE_WIDTH		1616U
++#define GC2355_NATIVE_HEIGHT		1216U
++#define GC2355_ACTIVE_WIDTH		1600U
++#define GC2355_ACTIVE_HEIGHT		1200U
++
++#define GC2355_HTS			2252U
++#define GC2355_VTS_DEF			1243U
++#define GC2355_VTS_BASE			1225U /* VTS = reg_07_08 + 1225 */
++#define GC2355_VTS_MAX			(0x1fff + GC2355_VTS_BASE)
++#define GC2355_EXPOSURE_MIN		1
++#define GC2355_EXPOSURE_MARGIN		4
++#define GC2355_EXPOSURE_STEP		1
++
++#define GC2355_GAIN_MIN			64
++#define GC2355_GAIN_MAX			384
++#define GC2355_GAIN_STEP		1
++
++static const char * const gc2355_supply_names[] = {
++	"iovdd",
++	"avdd",
++	"dvdd",
++};
++
++#define GC2355_NUM_SUPPLIES		ARRAY_SIZE(gc2355_supply_names)
++
++static const s64 gc2355_link_freq_menu[] = {
++	GC2355_LINK_FREQ_420MHZ,
++};
++
++static const struct cci_reg_sequence gc2355_reset_regs[] = {
++	{ CCI_REG8(0xfe), 0x80 },
++	{ CCI_REG8(0xfe), 0x80 },
++	{ CCI_REG8(0xfe), 0x80 },
++};
++
++static const struct cci_reg_sequence gc2355_1600x1200_regs[] = {
++	{ CCI_REG8(0xf2), 0x00 },
++	{ CCI_REG8(0xf6), 0x00 },
++	{ CCI_REG8(0xf7), 0x19 },
++	{ CCI_REG8(0xf8), 0x06 },
++	{ CCI_REG8(0xf9), 0x0e },
++	{ CCI_REG8(0xfa), 0x00 },
++	{ CCI_REG8(0xfc), 0x06 },
++	{ CCI_REG8(0xfe), 0x00 },
++	/* Analog & timing */
++	{ CCI_REG8(0x03), 0x07 },
++	{ CCI_REG8(0x04), 0xd0 },
++	{ CCI_REG8(0x05), 0x03 },
++	{ CCI_REG8(0x06), 0x4c },
++	{ CCI_REG8(0x07), 0x00 },
++	{ CCI_REG8(0x08), 0x12 },
++	{ CCI_REG8(0x0a), 0x00 },
++	{ CCI_REG8(0x0c), 0x04 },
++	{ CCI_REG8(0x0d), 0x04 },
++	{ CCI_REG8(0x0e), 0xc0 },
++	{ CCI_REG8(0x0f), 0x06 },
++	{ CCI_REG8(0x10), 0x50 },
++	{ CCI_REG8(0x17), 0x14 },
++	{ CCI_REG8(0x19), 0x0b },
++	{ CCI_REG8(0x1b), 0x48 },
++	{ CCI_REG8(0x1c), 0x12 },
++	{ CCI_REG8(0x1d), 0x10 },
++	{ CCI_REG8(0x1e), 0xbc },
++	{ CCI_REG8(0x1f), 0xc9 },
++	{ CCI_REG8(0x20), 0x71 },
++	{ CCI_REG8(0x21), 0x20 },
++	{ CCI_REG8(0x22), 0xa0 },
++	{ CCI_REG8(0x23), 0x51 },
++	{ CCI_REG8(0x24), 0x19 },
++	{ CCI_REG8(0x27), 0x20 },
++	{ CCI_REG8(0x28), 0x00 },
++	{ CCI_REG8(0x2b), 0x80 },
++	{ CCI_REG8(0x2c), 0x38 },
++	{ CCI_REG8(0x2e), 0x16 },
++	{ CCI_REG8(0x2f), 0x14 },
++	{ CCI_REG8(0x30), 0x00 },
++	{ CCI_REG8(0x31), 0x01 },
++	{ CCI_REG8(0x32), 0x02 },
++	{ CCI_REG8(0x33), 0x03 },
++	{ CCI_REG8(0x34), 0x07 },
++	{ CCI_REG8(0x35), 0x0b },
++	{ CCI_REG8(0x36), 0x0f },
++	/* MIPI Page 3 */
++	{ CCI_REG8(0xfe), 0x03 },
++	{ CCI_REG8(0x10), 0x80 },
++	{ CCI_REG8(0x01), 0x83 },
++	{ CCI_REG8(0x22), 0x05 },
++	{ CCI_REG8(0x23), 0x30 },
++	{ CCI_REG8(0x25), 0x15 },
++	{ CCI_REG8(0x29), 0x06 },
++	{ CCI_REG8(0x02), 0x00 },
++	{ CCI_REG8(0x03), 0x90 },
++	{ CCI_REG8(0x04), 0x01 },
++	{ CCI_REG8(0x05), 0x00 },
++	{ CCI_REG8(0x06), 0xa2 },
++	{ CCI_REG8(0x11), 0x2b },
++	{ CCI_REG8(0x12), 0xd0 },
++	{ CCI_REG8(0x13), 0x07 },
++	{ CCI_REG8(0x15), 0x60 },
++	{ CCI_REG8(0x21), 0x10 },
++	{ CCI_REG8(0x24), 0x02 },
++	{ CCI_REG8(0x26), 0x08 },
++	{ CCI_REG8(0x27), 0x06 },
++	{ CCI_REG8(0x2a), 0x0a },
++	{ CCI_REG8(0x2b), 0x08 },
++	{ CCI_REG8(0x40), 0x00 },
++	{ CCI_REG8(0x41), 0x00 },
++	{ CCI_REG8(0x42), 0x40 },
++	{ CCI_REG8(0x43), 0x06 },
++	/* Back to Page 0: gain, crop, dark */
++	{ CCI_REG8(0xfe), 0x00 },
++	{ CCI_REG8(0xb0), 0x50 },
++	{ CCI_REG8(0xb1), 0x01 },
++	{ CCI_REG8(0xb2), 0x00 },
++	{ CCI_REG8(0xb3), 0x40 },
++	{ CCI_REG8(0xb4), 0x40 },
++	{ CCI_REG8(0xb5), 0x40 },
++	{ CCI_REG8(0xb6), 0x00 },
++	{ CCI_REG8(0x92), 0x02 },
++	{ CCI_REG8(0x94), 0x00 },
++	{ CCI_REG8(0x95), 0x04 },
++	{ CCI_REG8(0x96), 0xb0 },
++	{ CCI_REG8(0x97), 0x06 },
++	{ CCI_REG8(0x98), 0x40 },
++	{ CCI_REG8(0x18), 0x02 },
++	{ CCI_REG8(0x1a), 0x01 },
++	{ CCI_REG8(0x40), 0x42 },
++	{ CCI_REG8(0x41), 0x00 },
++	{ CCI_REG8(0x44), 0x00 },
++	{ CCI_REG8(0x45), 0x00 },
++	{ CCI_REG8(0x46), 0x00 },
++	{ CCI_REG8(0x47), 0x00 },
++	{ CCI_REG8(0x48), 0x00 },
++	{ CCI_REG8(0x49), 0x00 },
++	{ CCI_REG8(0x4a), 0x00 },
++	{ CCI_REG8(0x4b), 0x00 },
++	{ CCI_REG8(0x4e), 0x3c },
++	{ CCI_REG8(0x4f), 0x00 },
++	{ CCI_REG8(0x5e), 0x00 },
++	{ CCI_REG8(0x66), 0x20 },
++	{ CCI_REG8(0x6a), 0x02 },
++	{ CCI_REG8(0x6b), 0x02 },
++	{ CCI_REG8(0x6c), 0x02 },
++	{ CCI_REG8(0x6d), 0x02 },
++	{ CCI_REG8(0x6e), 0x02 },
++	{ CCI_REG8(0x6f), 0x02 },
++	{ CCI_REG8(0x70), 0x02 },
++	{ CCI_REG8(0x71), 0x02 },
++	{ CCI_REG8(0x87), 0x03 },
++	{ CCI_REG8(0xe0), 0xe7 },
++	{ CCI_REG8(0xe3), 0xc0 },
++};
++
++struct gc2355_ctrls {
++	struct v4l2_ctrl_handler handler;
++	struct v4l2_ctrl *pixel_rate;
++	struct v4l2_ctrl *link_freq;
++	struct v4l2_ctrl *hblank;
++	struct v4l2_ctrl *vblank;
++	struct v4l2_ctrl *exposure;
++	struct v4l2_ctrl *gain;
++	struct v4l2_ctrl *hflip;
++	struct v4l2_ctrl *vflip;
++};
++
++struct gc2355 {
++	struct v4l2_subdev sd;
++	struct media_pad pad;
++
++	struct regmap *regmap;
++	struct clk *xclk;
++
++	struct gpio_desc *powerdown_gpio;
++	struct gpio_desc *reset_gpio;
++	struct regulator_bulk_data supplies[GC2355_NUM_SUPPLIES];
++
++	struct gc2355_ctrls ctrls;
++};
++
++static inline struct gc2355 *to_gc2355(struct v4l2_subdev *_sd)
++{
++	return container_of(_sd, struct gc2355, sd);
++}
++
++static inline struct v4l2_subdev *gc2355_ctrl_to_sd(struct v4l2_ctrl *ctrl)
++{
++	return &container_of(ctrl->handler, struct gc2355,
++			     ctrls.handler)->sd;
++}
++
++static const u32 gc2355_mbus_codes[] = {
++	MEDIA_BUS_FMT_SRGGB10_1X10,
++};
++
++static void gc2355_update_pad_format(struct v4l2_mbus_framefmt *fmt, u32 code)
++{
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(gc2355_mbus_codes); i++) {
++		if (gc2355_mbus_codes[i] == code)
++			break;
++	}
++	if (i >= ARRAY_SIZE(gc2355_mbus_codes))
++		code = gc2355_mbus_codes[0];
++
++	fmt->code = code;
++	fmt->width = GC2355_ACTIVE_WIDTH;
++	fmt->height = GC2355_ACTIVE_HEIGHT;
++	fmt->field = V4L2_FIELD_NONE;
++	fmt->colorspace = V4L2_COLORSPACE_RAW;
++	fmt->ycbcr_enc = V4L2_YCBCR_ENC_DEFAULT;
++	fmt->quantization = V4L2_QUANTIZATION_FULL_RANGE;
++	fmt->xfer_func = V4L2_XFER_FUNC_NONE;
++}
++
++static int gc2355_init_state(struct v4l2_subdev *sd,
++			     struct v4l2_subdev_state *state)
++{
++	struct v4l2_mbus_framefmt *format;
++	struct v4l2_rect *crop;
++
++	format = v4l2_subdev_state_get_format(state, 0);
++	gc2355_update_pad_format(format, gc2355_mbus_codes[0]);
++
++	crop = v4l2_subdev_state_get_crop(state, 0);
++	crop->left = 0;
++	crop->top = 2;
++	crop->width = GC2355_ACTIVE_WIDTH;
++	crop->height = GC2355_ACTIVE_HEIGHT;
++
++	return 0;
++}
++
++static int gc2355_get_selection(struct v4l2_subdev *sd,
++				struct v4l2_subdev_state *sd_state,
++				struct v4l2_subdev_selection *sel)
++{
++	switch (sel->target) {
++	case V4L2_SEL_TGT_CROP:
++		sel->r = *v4l2_subdev_state_get_crop(sd_state, 0);
++		return 0;
++	case V4L2_SEL_TGT_NATIVE_SIZE:
++	case V4L2_SEL_TGT_CROP_BOUNDS:
++		sel->r.left = 0;
++		sel->r.top = 0;
++		sel->r.width = GC2355_NATIVE_WIDTH;
++		sel->r.height = GC2355_NATIVE_HEIGHT;
++		return 0;
++	case V4L2_SEL_TGT_CROP_DEFAULT:
++		sel->r.left = 0;
++		sel->r.top = 2;
++		sel->r.width = GC2355_ACTIVE_WIDTH;
++		sel->r.height = GC2355_ACTIVE_HEIGHT;
++		return 0;
++	}
++
++	return -EINVAL;
++}
++
++static int gc2355_enum_mbus_code(struct v4l2_subdev *sd,
++				 struct v4l2_subdev_state *sd_state,
++				 struct v4l2_subdev_mbus_code_enum *code)
++{
++	if (code->index >= ARRAY_SIZE(gc2355_mbus_codes))
++		return -EINVAL;
++
++	code->code = gc2355_mbus_codes[code->index];
++	return 0;
++}
++
++static int gc2355_enum_frame_size(struct v4l2_subdev *sd,
++				  struct v4l2_subdev_state *sd_state,
++				  struct v4l2_subdev_frame_size_enum *fse)
++{
++	unsigned int i;
++
++	if (fse->index > 0)
++		return -EINVAL;
++
++	for (i = 0; i < ARRAY_SIZE(gc2355_mbus_codes); i++) {
++		if (gc2355_mbus_codes[i] == fse->code)
++			break;
++	}
++	if (i >= ARRAY_SIZE(gc2355_mbus_codes))
++		return -EINVAL;
++
++	fse->min_width = GC2355_ACTIVE_WIDTH;
++	fse->max_width = GC2355_ACTIVE_WIDTH;
++	fse->min_height = GC2355_ACTIVE_HEIGHT;
++	fse->max_height = GC2355_ACTIVE_HEIGHT;
++
++	return 0;
++}
++
++static int gc2355_set_pad_format(struct v4l2_subdev *sd,
++				 struct v4l2_subdev_state *sd_state,
++				 struct v4l2_subdev_format *fmt)
++{
++	struct v4l2_mbus_framefmt *framefmt;
++
++	gc2355_update_pad_format(&fmt->format, fmt->format.code);
++	framefmt = v4l2_subdev_state_get_format(sd_state, fmt->pad);
++	*framefmt = fmt->format;
++
++	return 0;
++}
++
++static int gc2355_enable_streams(struct v4l2_subdev *sd,
++				 struct v4l2_subdev_state *state, u32 pad,
++				 u64 streams_mask)
++{
++	struct gc2355 *gc2355 = to_gc2355(sd);
++	struct i2c_client *client = v4l2_get_subdevdata(&gc2355->sd);
++	int ret;
++
++	ret = pm_runtime_resume_and_get(&client->dev);
++	if (ret < 0)
++		return ret;
++
++	ret = cci_multi_reg_write(gc2355->regmap, gc2355_reset_regs,
++				  ARRAY_SIZE(gc2355_reset_regs), NULL);
++	if (ret) {
++		dev_err(&client->dev, "failed to soft-reset sensor: %d\n", ret);
++		goto err_rpm_put;
++	}
++
++	usleep_range(2000, 3000);
++
++	ret = cci_multi_reg_write(gc2355->regmap, gc2355_1600x1200_regs,
++				  ARRAY_SIZE(gc2355_1600x1200_regs), NULL);
++	if (ret) {
++		dev_err(&client->dev, "failed to write mode regs: %d\n", ret);
++		goto err_rpm_put;
++	}
++
++	ret = __v4l2_ctrl_handler_setup(&gc2355->ctrls.handler);
++	if (ret) {
++		dev_err(&client->dev, "failed to apply controls: %d\n", ret);
++		goto err_rpm_put;
++	}
++
++	cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x03, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_P3_CSI2_MODE, 0x90, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x00, &ret);
++	if (ret) {
++		dev_err(&client->dev, "failed to start stream: %d\n", ret);
++		goto err_rpm_put;
++	}
++
++	return 0;
++
++err_rpm_put:
++	pm_runtime_put_autosuspend(&client->dev);
++	return ret;
++}
++
++static int gc2355_disable_streams(struct v4l2_subdev *sd,
++				  struct v4l2_subdev_state *state, u32 pad,
++				  u64 streams_mask)
++{
++	struct gc2355 *gc2355 = to_gc2355(sd);
++	struct i2c_client *client = v4l2_get_subdevdata(&gc2355->sd);
++	int ret = 0;
++
++	cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x03, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_P3_CSI2_MODE, 0x80, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x00, &ret);
++	if (ret)
++		dev_err(&client->dev, "failed to stop stream: %d\n", ret);
++
++	pm_runtime_put_autosuspend(&client->dev);
++
++	return ret;
++}
++
++static int gc2355_power_on(struct device *dev)
++{
++	struct v4l2_subdev *sd = dev_get_drvdata(dev);
++	struct gc2355 *gc2355 = to_gc2355(sd);
++	int ret;
++
++	ret = regulator_bulk_enable(GC2355_NUM_SUPPLIES, gc2355->supplies);
++	if (ret) {
++		dev_err(dev, "failed to enable regulators: %d\n", ret);
++		return ret;
++	}
++
++	usleep_range(5000, 6000);
++	gpiod_set_value_cansleep(gc2355->powerdown_gpio, 1);
++	gpiod_set_value_cansleep(gc2355->reset_gpio, 0);
++	usleep_range(1000, 2000);
++
++	ret = clk_prepare_enable(gc2355->xclk);
++	if (ret) {
++		dev_err(dev, "failed to enable clock: %d\n", ret);
++		goto err_reg_off;
++	}
++
++	usleep_range(5000, 6000);
++	gpiod_set_value_cansleep(gc2355->powerdown_gpio, 0);
++	usleep_range(5000, 6000);
++
++	return 0;
++
++err_reg_off:
++	gpiod_set_value_cansleep(gc2355->powerdown_gpio, 1);
++	regulator_bulk_disable(GC2355_NUM_SUPPLIES, gc2355->supplies);
++	return ret;
++}
++
++static int gc2355_power_off(struct device *dev)
++{
++	struct v4l2_subdev *sd = dev_get_drvdata(dev);
++	struct gc2355 *gc2355 = to_gc2355(sd);
++
++	gpiod_set_value_cansleep(gc2355->powerdown_gpio, 1);
++	gpiod_set_value_cansleep(gc2355->reset_gpio, 1);
++	clk_disable_unprepare(gc2355->xclk);
++	regulator_bulk_disable(GC2355_NUM_SUPPLIES, gc2355->supplies);
++
++	return 0;
++}
++
++static int gc2355_identify_module(struct gc2355 *gc2355)
++{
++	struct i2c_client *client = v4l2_get_subdevdata(&gc2355->sd);
++	u64 chip_id;
++	int ret;
++
++	ret = cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x00, NULL);
++	if (ret)
++		return ret;
++
++	ret = cci_read(gc2355->regmap, GC2355_REG_CHIP_ID, &chip_id, NULL);
++	if (ret) {
++		dev_err(&client->dev, "failed to read chip id (%d)\n", ret);
++		return ret;
++	}
++
++	if (chip_id != GC2355_CHIP_ID) {
++		dev_err(&client->dev, "chip id mismatch: 0x%04x != 0x%04llx\n",
++			GC2355_CHIP_ID, chip_id);
++		return -ENXIO;
++	}
++
++	return 0;
++}
++
++static int gc2355_set_gain(struct gc2355 *gc2355, u32 gain)
++{
++	u32 analog_gain, pre_gain;
++	int ret = 0;
++
++	if (gain < 88) {
++		analog_gain = 0;
++		pre_gain = gain;
++	} else if (gain < 122) {
++		analog_gain = 1;
++		pre_gain = (gain * 64) / 88;
++	} else if (gain < 168) {
++		analog_gain = 2;
++		pre_gain = (gain * 64) / 122;
++	} else {
++		analog_gain = 3;
++		pre_gain = (gain * 64) / 168;
++	}
++
++	cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x00, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_ANALOG_GAIN, analog_gain, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_GLOBAL_GAIN_H, pre_gain >> 6, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_GLOBAL_GAIN_L,
++		  (pre_gain << 2) & 0xfc, &ret);
++
++	return ret;
++}
++
++static int gc2355_set_hvflip(struct gc2355 *gc2355)
++{
++	u8 mode = GC2355_ANALOG_MODE1_BASE;
++	u8 hflip = gc2355->ctrls.hflip->val ? 1 : 0;
++	u8 vflip = gc2355->ctrls.vflip->val ? 1 : 0;
++	int ret = 0;
++
++	if (hflip)
++		mode |= GC2355_ANALOG_MODE1_HFLIP;
++	if (vflip)
++		mode |= GC2355_ANALOG_MODE1_VFLIP;
++
++	cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x00, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_ANALOG_MODE1, mode, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_CROP_Y, 2 + vflip, &ret);
++	cci_write(gc2355->regmap, GC2355_REG_CROP_X, hflip, &ret);
++
++	return ret;
++}
++
++static int gc2355_s_ctrl(struct v4l2_ctrl *ctrl)
++{
++	struct v4l2_subdev *sd = gc2355_ctrl_to_sd(ctrl);
++	struct i2c_client *client = v4l2_get_subdevdata(sd);
++	struct gc2355 *gc2355 = to_gc2355(sd);
++	s64 exposure_max;
++	int ret = 0;
++
++	if (ctrl->id == V4L2_CID_VBLANK) {
++		exposure_max = GC2355_ACTIVE_HEIGHT + ctrl->val -
++			       GC2355_EXPOSURE_MARGIN;
++		__v4l2_ctrl_modify_range(gc2355->ctrls.exposure,
++					 GC2355_EXPOSURE_MIN,
++					 exposure_max, GC2355_EXPOSURE_STEP,
++					 exposure_max);
++	}
++
++	if (!pm_runtime_get_if_in_use(&client->dev))
++		return 0;
++
++	switch (ctrl->id) {
++	case V4L2_CID_VBLANK:
++		cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x00, &ret);
++		cci_write(gc2355->regmap, GC2355_REG_VBLANK,
++			  (GC2355_ACTIVE_HEIGHT + ctrl->val) - GC2355_VTS_BASE,
++			  &ret);
++		break;
++	case V4L2_CID_EXPOSURE:
++		cci_write(gc2355->regmap, GC2355_REG_PAGE_SELECT, 0x00, &ret);
++		cci_write(gc2355->regmap, GC2355_REG_EXPOSURE, ctrl->val, &ret);
++		break;
++	case V4L2_CID_ANALOGUE_GAIN:
++		ret = gc2355_set_gain(gc2355, ctrl->val);
++		break;
++	case V4L2_CID_HFLIP:
++	case V4L2_CID_VFLIP:
++		ret = gc2355_set_hvflip(gc2355);
++		break;
++	default:
++		ret = -EINVAL;
++		break;
++	}
++
++	pm_runtime_put_autosuspend(&client->dev);
++
++	return ret;
++}
++
++static const struct v4l2_ctrl_ops gc2355_ctrl_ops = {
++	.s_ctrl = gc2355_s_ctrl,
++};
++
++static int gc2355_init_controls(struct gc2355 *gc2355)
++{
++	struct i2c_client *client = v4l2_get_subdevdata(&gc2355->sd);
++	const struct v4l2_ctrl_ops *ops = &gc2355_ctrl_ops;
++	struct gc2355_ctrls *ctrls = &gc2355->ctrls;
++	struct v4l2_ctrl_handler *hdl = &ctrls->handler;
++	struct v4l2_fwnode_device_properties props;
++	u32 vblank_min = GC2355_VTS_DEF - GC2355_ACTIVE_HEIGHT;
++	u32 vblank_max = GC2355_VTS_MAX - GC2355_ACTIVE_HEIGHT;
++	u32 hblank = GC2355_HTS - GC2355_ACTIVE_WIDTH;
++	u32 exposure_max = GC2355_VTS_DEF - GC2355_EXPOSURE_MARGIN;
++	int ret;
++
++	ret = v4l2_ctrl_handler_init(hdl, 10);
++	if (ret)
++		return ret;
++
++	ctrls->pixel_rate = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_PIXEL_RATE,
++					      GC2355_PIXEL_RATE,
++					      GC2355_PIXEL_RATE, 1,
++					      GC2355_PIXEL_RATE);
++	if (ctrls->pixel_rate)
++		ctrls->pixel_rate->flags |= V4L2_CTRL_FLAG_READ_ONLY;
++
++	ctrls->link_freq = v4l2_ctrl_new_int_menu(hdl, ops, V4L2_CID_LINK_FREQ,
++						  ARRAY_SIZE(gc2355_link_freq_menu) - 1,
++						  0, gc2355_link_freq_menu);
++	if (ctrls->link_freq)
++		ctrls->link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
++
++	ctrls->hblank = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_HBLANK,
++					  hblank, hblank, 1, hblank);
++	if (ctrls->hblank)
++		ctrls->hblank->flags |= V4L2_CTRL_FLAG_READ_ONLY;
++
++	ctrls->vblank = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_VBLANK,
++					  vblank_min, vblank_max, 1, vblank_min);
++
++	ctrls->exposure = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_EXPOSURE,
++					    GC2355_EXPOSURE_MIN, exposure_max,
++					    GC2355_EXPOSURE_STEP,
++					    exposure_max);
++
++	ctrls->gain = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_ANALOGUE_GAIN,
++					GC2355_GAIN_MIN, GC2355_GAIN_MAX,
++					GC2355_GAIN_STEP, GC2355_GAIN_MIN);
++
++	ctrls->hflip = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_HFLIP, 0, 1, 1, 0);
++	ctrls->vflip = v4l2_ctrl_new_std(hdl, ops, V4L2_CID_VFLIP, 0, 1, 1, 0);
++
++	if (hdl->error) {
++		ret = hdl->error;
++		dev_err(&client->dev, "control init failed (%d)\n", ret);
++		goto error;
++	}
++
++	ret = v4l2_fwnode_device_parse(&client->dev, &props);
++	if (ret)
++		goto error;
++
++	ret = v4l2_ctrl_new_fwnode_properties(hdl, ops, &props);
++	if (ret)
++		goto error;
++
++	gc2355->sd.ctrl_handler = hdl;
++
++	return 0;
++
++error:
++	v4l2_ctrl_handler_free(hdl);
++	return ret;
++}
++
++static const struct v4l2_subdev_video_ops gc2355_video_ops = {
++	.s_stream = v4l2_subdev_s_stream_helper,
++};
++
++static const struct v4l2_subdev_pad_ops gc2355_pad_ops = {
++	.enum_mbus_code = gc2355_enum_mbus_code,
++	.get_fmt = v4l2_subdev_get_fmt,
++	.set_fmt = gc2355_set_pad_format,
++	.get_selection = gc2355_get_selection,
++	.enum_frame_size = gc2355_enum_frame_size,
++	.enable_streams = gc2355_enable_streams,
++	.disable_streams = gc2355_disable_streams,
++};
++
++static const struct v4l2_subdev_ops gc2355_subdev_ops = {
++	.video = &gc2355_video_ops,
++	.pad = &gc2355_pad_ops,
++};
++
++static const struct v4l2_subdev_internal_ops gc2355_subdev_internal_ops = {
++	.init_state = gc2355_init_state,
++};
++
++static int gc2355_check_hwcfg(struct device *dev)
++{
++	struct fwnode_handle *endpoint;
++	struct v4l2_fwnode_endpoint ep_cfg = {
++		.bus_type = V4L2_MBUS_CSI2_DPHY
++	};
++	int ret = 0;
++
++	endpoint = fwnode_graph_get_next_endpoint(dev_fwnode(dev), NULL);
++	if (!endpoint) {
++		dev_err(dev, "endpoint node not found\n");
++		return -EINVAL;
++	}
++
++	ret = v4l2_fwnode_endpoint_alloc_parse(endpoint, &ep_cfg);
++	fwnode_handle_put(endpoint);
++	if (ret) {
++		dev_err(dev, "could not parse endpoint\n");
++		return ret;
++	}
++
++	if (ep_cfg.bus.mipi_csi2.num_data_lanes != 1) {
++		dev_err(dev, "only 1 MIPI data lane is supported\n");
++		ret = -EINVAL;
++		goto out;
++	}
++
++	if (!ep_cfg.nr_of_link_frequencies ||
++	    ep_cfg.link_frequencies[0] != GC2355_LINK_FREQ_420MHZ) {
++		dev_err(dev, "link frequency 420 MHz is required\n");
++		ret = -EINVAL;
++	}
++
++out:
++	v4l2_fwnode_endpoint_free(&ep_cfg);
++	return ret;
++}
++
++static int gc2355_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct gc2355 *gc2355;
++	unsigned long xclk_freq;
++	unsigned int i;
++	int ret;
++
++	gc2355 = devm_kzalloc(dev, sizeof(*gc2355), GFP_KERNEL);
++	if (!gc2355)
++		return -ENOMEM;
++
++	v4l2_i2c_subdev_init(&gc2355->sd, client, &gc2355_subdev_ops);
++	gc2355->sd.internal_ops = &gc2355_subdev_internal_ops;
++
++	ret = gc2355_check_hwcfg(dev);
++	if (ret)
++		return ret;
++
++	gc2355->xclk = devm_v4l2_sensor_clk_get(dev, NULL);
++	if (IS_ERR(gc2355->xclk))
++		return dev_err_probe(dev, PTR_ERR(gc2355->xclk),
++				     "failed to get xclk\n");
++
++	clk_set_rate(gc2355->xclk, GC2355_XCLK_FREQ);
++	xclk_freq = clk_get_rate(gc2355->xclk);
++	if (xclk_freq < 23000000 || xclk_freq > 25000000) {
++		dev_err(dev, "xclk frequency not supported: %lu Hz\n",
++			xclk_freq);
++		return -EINVAL;
++	}
++
++	for (i = 0; i < GC2355_NUM_SUPPLIES; i++)
++		gc2355->supplies[i].supply = gc2355_supply_names[i];
++
++	ret = devm_regulator_bulk_get(dev, GC2355_NUM_SUPPLIES,
++				      gc2355->supplies);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to get regulators\n");
++
++	gc2355->powerdown_gpio = devm_gpiod_get_optional(dev, "powerdown",
++							 GPIOD_OUT_HIGH);
++	if (IS_ERR(gc2355->powerdown_gpio))
++		return dev_err_probe(dev, PTR_ERR(gc2355->powerdown_gpio),
++				     "failed to get powerdown gpio\n");
++
++	gc2355->reset_gpio = devm_gpiod_get_optional(dev, "reset",
++						     GPIOD_OUT_HIGH);
++	if (IS_ERR(gc2355->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(gc2355->reset_gpio),
++				     "failed to get reset gpio\n");
++
++	gc2355->regmap = devm_cci_regmap_init_i2c(client, 8);
++	if (IS_ERR(gc2355->regmap))
++		return dev_err_probe(dev, PTR_ERR(gc2355->regmap),
++				     "failed to init cci regmap\n");
++
++	ret = gc2355_power_on(dev);
++	if (ret)
++		return ret;
++
++	ret = gc2355_identify_module(gc2355);
++	if (ret)
++		goto err_power_off;
++
++	ret = gc2355_init_controls(gc2355);
++	if (ret)
++		goto err_power_off;
++
++	gc2355->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
++	gc2355->sd.entity.function = MEDIA_ENT_F_CAM_SENSOR;
++	gc2355->pad.flags = MEDIA_PAD_FL_SOURCE;
++
++	ret = media_entity_pads_init(&gc2355->sd.entity, 1, &gc2355->pad);
++	if (ret) {
++		dev_err(dev, "failed to init entity pads: %d\n", ret);
++		goto err_handler_free;
++	}
++
++	gc2355->sd.state_lock = gc2355->ctrls.handler.lock;
++	ret = v4l2_subdev_init_finalize(&gc2355->sd);
++	if (ret < 0) {
++		dev_err(dev, "subdev init error: %d\n", ret);
++		goto err_media_entity;
++	}
++
++	pm_runtime_set_active(dev);
++	pm_runtime_get_noresume(dev);
++	pm_runtime_enable(dev);
++
++	pm_runtime_set_autosuspend_delay(dev, 1000);
++	pm_runtime_use_autosuspend(dev);
++	pm_runtime_put_autosuspend(dev);
++
++	ret = v4l2_async_register_subdev_sensor(&gc2355->sd);
++	if (ret < 0) {
++		dev_err(dev, "failed to register sensor subdev: %d\n", ret);
++		goto err_subdev_cleanup;
++	}
++
++	dev_info(dev, "GalaxyCore GC2355 sensor probed (xclk=%lu Hz)\n",
++		 xclk_freq);
++
++	return 0;
++
++err_subdev_cleanup:
++	v4l2_subdev_cleanup(&gc2355->sd);
++	pm_runtime_disable(dev);
++	pm_runtime_set_suspended(dev);
++err_media_entity:
++	media_entity_cleanup(&gc2355->sd.entity);
++err_handler_free:
++	v4l2_ctrl_handler_free(&gc2355->ctrls.handler);
++err_power_off:
++	gc2355_power_off(dev);
++	return ret;
++}
++
++static void gc2355_remove(struct i2c_client *client)
++{
++	struct v4l2_subdev *sd = i2c_get_clientdata(client);
++	struct gc2355 *gc2355 = to_gc2355(sd);
++
++	v4l2_async_unregister_subdev(sd);
++	v4l2_subdev_cleanup(sd);
++	media_entity_cleanup(&sd->entity);
++	v4l2_ctrl_handler_free(&gc2355->ctrls.handler);
++
++	pm_runtime_disable(&client->dev);
++	if (!pm_runtime_status_suspended(&client->dev))
++		gc2355_power_off(&client->dev);
++	pm_runtime_set_suspended(&client->dev);
++}
++
++static const struct of_device_id gc2355_dt_ids[] = {
++	{ .compatible = "galaxycore,gc2355" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, gc2355_dt_ids);
++
++static const struct dev_pm_ops gc2355_pm_ops = {
++	RUNTIME_PM_OPS(gc2355_power_off, gc2355_power_on, NULL)
++};
++
++static struct i2c_driver gc2355_i2c_driver = {
++	.driver = {
++		.name = "gc2355",
++		.of_match_table = gc2355_dt_ids,
++		.pm = pm_ptr(&gc2355_pm_ops),
++	},
++	.probe = gc2355_probe,
++	.remove = gc2355_remove,
++};
++
++module_i2c_driver(gc2355_i2c_driver);
++
++MODULE_DESCRIPTION("GalaxyCore GC2355 sensor driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/media/i2c/ov8856.c b/drivers/media/i2c/ov8856.c
+index e2998cfa0..23d76f4dc 100644
+--- a/drivers/media/i2c/ov8856.c
++++ b/drivers/media/i2c/ov8856.c
+@@ -208,8 +208,8 @@ static const struct ov8856_mipi_data_rates mipi_data_rate_lane_4 = {
+ 	}
+ };
+ 
+-static const struct ov8856_reg lane_2_mode_3280x2464[] = {
+-	/* 3280x2464 resolution */
++static const struct ov8856_reg lane_2_mode_3264x2448[] = {
++	/* 3264x2448 resolution */
+ 		{0x3000, 0x20},
+ 		{0x3003, 0x08},
+ 		{0x300e, 0x20},
+@@ -278,23 +278,23 @@ static const struct ov8856_reg lane_2_mode_3280x2464[] = {
+ 		{0x3800, 0x00},
+ 		{0x3801, 0x00},
+ 		{0x3802, 0x00},
+-		{0x3803, 0x06},
++		{0x3803, 0x0c},
+ 		{0x3804, 0x0c},
+ 		{0x3805, 0xdf},
+ 		{0x3806, 0x09},
+-		{0x3807, 0xa7},
++		{0x3807, 0xa3},
+ 		{0x3808, 0x0c},
+-		{0x3809, 0xd0},
++		{0x3809, 0xc0},
+ 		{0x380a, 0x09},
+-		{0x380b, 0xa0},
++		{0x380b, 0x90},
+ 		{0x380c, 0x07},
+-		{0x380d, 0x88},
++		{0x380d, 0x8c},
+ 		{0x380e, 0x09},
+-		{0x380f, 0xb8},
++		{0x380f, 0xb2},
+ 		{0x3810, 0x00},
+-		{0x3811, 0x00},
++		{0x3811, 0x04},
+ 		{0x3812, 0x00},
+-		{0x3813, 0x01},
++		{0x3813, 0x02},
+ 		{0x3814, 0x01},
+ 		{0x3815, 0x01},
+ 		{0x3816, 0x00},
+@@ -400,8 +400,8 @@ static const struct ov8856_reg lane_2_mode_3280x2464[] = {
+ 		{0x5e00, 0x00}
+ };
+ 
+-static const struct ov8856_reg lane_2_mode_1640x1232[] = {
+-	/* 1640x1232 resolution */
++static const struct ov8856_reg lane_2_mode_1632x1224[] = {
++	/* 1632x1224 resolution */
+ 		{0x3000, 0x20},
+ 		{0x3003, 0x08},
+ 		{0x300e, 0x20},
+@@ -470,23 +470,23 @@ static const struct ov8856_reg lane_2_mode_1640x1232[] = {
+ 		{0x3800, 0x00},
+ 		{0x3801, 0x00},
+ 		{0x3802, 0x00},
+-		{0x3803, 0x00},
++		{0x3803, 0x0c},
+ 		{0x3804, 0x0c},
+ 		{0x3805, 0xdf},
+ 		{0x3806, 0x09},
+-		{0x3807, 0xaf},
++		{0x3807, 0xa3},
+ 		{0x3808, 0x06},
+-		{0x3809, 0x68},
++		{0x3809, 0x60},
+ 		{0x380a, 0x04},
+-		{0x380b, 0xd0},
++		{0x380b, 0xc8},
+ 		{0x380c, 0x0c},
+ 		{0x380d, 0x60},
+ 		{0x380e, 0x05},
+ 		{0x380f, 0xea},
+ 		{0x3810, 0x00},
+-		{0x3811, 0x04},
++		{0x3811, 0x02},
+ 		{0x3812, 0x00},
+-		{0x3813, 0x05},
++		{0x3813, 0x02},
+ 		{0x3814, 0x03},
+ 		{0x3815, 0x01},
+ 		{0x3816, 0x00},
+@@ -1477,34 +1477,34 @@ static const struct ov8856_lane_cfg lane_cfg_2 = {
+ 		}
+ 	}},
+ 	{{
+-		.width = 3280,
+-		.height = 2464,
+-		.hts = 1928,
+-		.vts_def = 2488,
+-		.vts_min = 2488,
++		.width = 3264,
++		.height = 2448,
++		.hts = 1932,
++		.vts_def = 2482,
++		.vts_min = 2482,
+ 		.reg_list = {
+ 			.num_of_regs =
+-			ARRAY_SIZE(lane_2_mode_3280x2464),
+-			.regs = lane_2_mode_3280x2464,
++			ARRAY_SIZE(lane_2_mode_3264x2448),
++			.regs = lane_2_mode_3264x2448,
+ 		},
+ 		.link_freq_index = 0,
+ 		.data_lanes = 2,
+-		.default_mbus_index = OV8856_MEDIA_BUS_FMT_SGRBG10_1X10,
++		.default_mbus_index = OV8856_MEDIA_BUS_FMT_SBGGR10_1X10,
+ 	},
+ 	{
+-		.width = 1640,
+-		.height = 1232,
++		.width = 1632,
++		.height = 1224,
+ 		.hts = 3168,
+ 		.vts_def = 1514,
+ 		.vts_min = 1514,
+ 		.reg_list = {
+ 			.num_of_regs =
+-			ARRAY_SIZE(lane_2_mode_1640x1232),
+-			.regs = lane_2_mode_1640x1232,
++			ARRAY_SIZE(lane_2_mode_1632x1224),
++			.regs = lane_2_mode_1632x1224,
+ 		},
+ 		.link_freq_index = 1,
+ 		.data_lanes = 2,
+-		.default_mbus_index = OV8856_MEDIA_BUS_FMT_SGRBG10_1X10,
++		.default_mbus_index = OV8856_MEDIA_BUS_FMT_SBGGR10_1X10,
+ 	}}
+ };
+ 
+@@ -1887,12 +1887,13 @@ static const struct v4l2_ctrl_ops ov8856_ctrl_ops = {
+ 
+ static int ov8856_init_controls(struct ov8856 *ov8856)
+ {
++	struct v4l2_fwnode_device_properties props;
+ 	struct v4l2_ctrl_handler *ctrl_hdlr;
+ 	s64 exposure_max, h_blank;
+ 	int ret;
+ 
+ 	ctrl_hdlr = &ov8856->ctrl_handler;
+-	ret = v4l2_ctrl_handler_init(ctrl_hdlr, 8);
++	ret = v4l2_ctrl_handler_init(ctrl_hdlr, 12);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -1954,6 +1955,15 @@ static int ov8856_init_controls(struct ov8856 *ov8856)
+ 	if (ctrl_hdlr->error)
+ 		return ctrl_hdlr->error;
+ 
++	ret = v4l2_fwnode_device_parse(ov8856->dev, &props);
++	if (ret)
++		return ret;
++
++	ret = v4l2_ctrl_new_fwnode_properties(ctrl_hdlr, &ov8856_ctrl_ops,
++					      &props);
++	if (ret)
++		return ret;
++
+ 	ov8856->sd.ctrl_handler = ctrl_hdlr;
+ 
+ 	return 0;
+@@ -1961,7 +1971,8 @@ static int ov8856_init_controls(struct ov8856 *ov8856)
+ 
+ static void ov8856_update_pad_format(struct ov8856 *ov8856,
+ 				     const struct ov8856_mode *mode,
+-				     struct v4l2_mbus_framefmt *fmt)
++				     struct v4l2_mbus_framefmt *fmt,
++				     u32 *mbus_index)
+ {
+ 	int index;
+ 
+@@ -1973,7 +1984,8 @@ static void ov8856_update_pad_format(struct ov8856 *ov8856,
+ 	if (index == ARRAY_SIZE(ov8856_mbus_codes))
+ 		index = mode->default_mbus_index;
+ 	fmt->code = ov8856_mbus_codes[index];
+-	ov8856->cur_mbus_index = index;
++	if (mbus_index)
++		*mbus_index = index;
+ 	fmt->field = V4L2_FIELD_NONE;
+ }
+ 
+@@ -2128,10 +2140,12 @@ static int ov8856_set_format(struct v4l2_subdev *sd,
+ 				      fmt->format.height);
+ 
+ 	mutex_lock(&ov8856->mutex);
+-	ov8856_update_pad_format(ov8856, mode, &fmt->format);
+ 	if (fmt->which == V4L2_SUBDEV_FORMAT_TRY) {
++		ov8856_update_pad_format(ov8856, mode, &fmt->format, NULL);
+ 		*v4l2_subdev_state_get_format(sd_state, fmt->pad) = fmt->format;
+ 	} else {
++		ov8856_update_pad_format(ov8856, mode, &fmt->format,
++					 &ov8856->cur_mbus_index);
+ 		ov8856->cur_mode = mode;
+ 		__v4l2_ctrl_s_ctrl(ov8856->link_freq, mode->link_freq_index);
+ 		__v4l2_ctrl_s_ctrl_int64(ov8856->pixel_rate,
+@@ -2167,11 +2181,14 @@ static int ov8856_get_format(struct v4l2_subdev *sd,
+ 	struct ov8856 *ov8856 = to_ov8856(sd);
+ 
+ 	mutex_lock(&ov8856->mutex);
+-	if (fmt->which == V4L2_SUBDEV_FORMAT_TRY)
++	if (fmt->which == V4L2_SUBDEV_FORMAT_TRY) {
+ 		fmt->format = *v4l2_subdev_state_get_format(sd_state,
+ 							    fmt->pad);
+-	else
+-		ov8856_update_pad_format(ov8856, ov8856->cur_mode, &fmt->format);
++	} else {
++		fmt->format.code = ov8856_mbus_codes[ov8856->cur_mbus_index];
++		ov8856_update_pad_format(ov8856, ov8856->cur_mode,
++					 &fmt->format, NULL);
++	}
+ 
+ 	mutex_unlock(&ov8856->mutex);
+ 
+@@ -2220,7 +2237,8 @@ static int ov8856_open(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
+ 
+ 	mutex_lock(&ov8856->mutex);
+ 	ov8856_update_pad_format(ov8856, &ov8856->priv_lane->supported_modes[0],
+-				 v4l2_subdev_state_get_format(fh->state, 0));
++				 v4l2_subdev_state_get_format(fh->state, 0),
++				 NULL);
+ 	mutex_unlock(&ov8856->mutex);
+ 
+ 	return 0;
+@@ -2230,9 +2248,34 @@ static const struct v4l2_subdev_video_ops ov8856_video_ops = {
+ 	.s_stream = ov8856_set_stream,
+ };
+ 
++static int ov8856_get_selection(struct v4l2_subdev *sd,
++				struct v4l2_subdev_state *sd_state,
++				struct v4l2_subdev_selection *sel)
++{
++	switch (sel->target) {
++	case V4L2_SEL_TGT_NATIVE_SIZE:
++	case V4L2_SEL_TGT_CROP_BOUNDS:
++		sel->r.left = 0;
++		sel->r.top = 0;
++		sel->r.width = 3280;
++		sel->r.height = 2464;
++		return 0;
++	case V4L2_SEL_TGT_CROP_DEFAULT:
++	case V4L2_SEL_TGT_CROP:
++		sel->r.left = 8;
++		sel->r.top = 8;
++		sel->r.width = 3264;
++		sel->r.height = 2448;
++		return 0;
++	default:
++		return -EINVAL;
++	}
++}
++
+ static const struct v4l2_subdev_pad_ops ov8856_pad_ops = {
+ 	.set_fmt = ov8856_set_format,
+ 	.get_fmt = ov8856_get_format,
++	.get_selection = ov8856_get_selection,
+ 	.enum_mbus_code = ov8856_enum_mbus_code,
+ 	.enum_frame_size = ov8856_enum_frame_size,
+ };
+@@ -2278,7 +2321,7 @@ static int ov8856_get_hwcfg(struct ov8856 *ov8856)
+ 
+ 	if (!is_acpi_node(fwnode)) {
+ 		ov8856->reset_gpio = devm_gpiod_get_optional(dev, "reset",
+-							     GPIOD_OUT_LOW);
++							     GPIOD_OUT_HIGH);
+ 		if (IS_ERR(ov8856->reset_gpio))
+ 			return PTR_ERR(ov8856->reset_gpio);
+ 
+@@ -2310,7 +2353,7 @@ static int ov8856_get_hwcfg(struct ov8856 *ov8856)
+ 		goto check_hwcfg_error;
+ 	}
+ 
+-	dev_dbg(dev, "Using %u data lanes\n", ov8856->cur_mode->data_lanes);
++	dev_dbg(dev, "Using %u data lanes\n", bus_cfg.bus.mipi_csi2.num_data_lanes);
+ 
+ 	if (bus_cfg.bus.mipi_csi2.num_data_lanes == 2)
+ 		ov8856->priv_lane = &lane_cfg_2;
+diff --git a/drivers/media/i2c/dw9719.c b/drivers/media/i2c/dw9719.c
+index 595583359..9380940f7 100644
+--- a/drivers/media/i2c/dw9719.c
++++ b/drivers/media/i2c/dw9719.c
+@@ -10,6 +10,7 @@
+ 
+ #include <linux/delay.h>
+ #include <linux/i2c.h>
++#include <linux/module.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/types.h>
+@@ -23,6 +24,10 @@
+ #define DW9719_CTRL_STEPS	16
+ #define DW9719_CTRL_DELAY_US	1000
+ 
++static int default_focus = 256;
++module_param(default_focus, int, 0644);
++MODULE_PARM_DESC(default_focus, "Default VCM focus_absolute position (0..1023)");
++
+ #define DW9718S_PD			CCI_REG8(0)
+ 
+ #define DW9718S_CONTROL			CCI_REG8(1)
+@@ -290,7 +295,7 @@ static int dw9719_resume(struct device *dev)
+ 	if (ret)
+ 		return ret;
+ 
+-	for (val = current_focus % DW9719_CTRL_STEPS; val < current_focus;
++	for (val = current_focus % DW9719_CTRL_STEPS; val <= current_focus;
+ 	     val += DW9719_CTRL_STEPS) {
+ 		ret = dw9719_t_focus_abs(dw9719, val);
+ 		if (ret)
+@@ -328,11 +333,13 @@ static int dw9719_init_controls(struct dw9719_device *dw9719)
+ 	const struct v4l2_ctrl_ops *ops = &dw9719_ctrl_ops;
+ 	int ret;
+ 
++	int def = clamp_t(int, default_focus, 0, DW9719_MAX_FOCUS_POS);
++
+ 	v4l2_ctrl_handler_init(&dw9719->ctrls.handler, 1);
+ 
+ 	dw9719->ctrls.focus = v4l2_ctrl_new_std(&dw9719->ctrls.handler, ops,
+ 						V4L2_CID_FOCUS_ABSOLUTE, 0,
+-						DW9719_MAX_FOCUS_POS, 1, 0);
++						DW9719_MAX_FOCUS_POS, 1, def);
+ 
+ 	if (dw9719->ctrls.handler.error) {
+ 		dev_err(dw9719->dev, "Error initialising v4l2 ctrls\n");
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index 00b87fd9a..516d4b706 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -4351,6 +4351,11 @@ static int vfe_parent_dev_ops_get(struct camss *camss, int id)
+ {
+ 	int ret = -EINVAL;
+ 
++	if (camss->res->vfe_num == 1 &&
++	    (camss->res->version == CAMSS_8x16 ||
++	     camss->res->version == CAMSS_8x39))
++		id = 0;
++
+ 	if (id < camss->res->vfe_num) {
+ 		struct vfe_device *vfe = &camss->vfe[id];
+ 
+@@ -4362,6 +4367,11 @@ static int vfe_parent_dev_ops_get(struct camss *camss, int id)
+ 
+ static int vfe_parent_dev_ops_put(struct camss *camss, int id)
+ {
++	if (camss->res->vfe_num == 1 &&
++	    (camss->res->version == CAMSS_8x16 ||
++	     camss->res->version == CAMSS_8x39))
++		id = 0;
++
+ 	if (id < camss->res->vfe_num) {
+ 		struct vfe_device *vfe = &camss->vfe[id];
+ 
+diff --git a/drivers/media/platform/qcom/camss/camss-vfe.c b/drivers/media/platform/qcom/camss/camss-vfe.c
+index 5baf0e3d4..bbe73a66c 100644
+--- a/drivers/media/platform/qcom/camss/camss-vfe.c
++++ b/drivers/media/platform/qcom/camss/camss-vfe.c
+@@ -943,48 +943,59 @@ static bool vfe_check_clock_levels(struct camss_clock *clock)
+  *
+  * Return 0 on success or a negative error code otherwise
+  */
+-static int vfe_set_clock_rates(struct vfe_device *vfe)
++static u64 vfe_calc_min_clock_rate(struct vfe_device *vfe)
+ {
+-	struct device *dev = vfe->camss->dev;
+-	u64 pixel_clock[VFE_LINE_NUM_MAX];
+-	int i, j;
+-	int ret;
++	u64 min_rate = 0;
++	int i;
+ 
+ 	for (i = VFE_LINE_RDI0; i < vfe->res->line_num; i++) {
++		u64 pixel_clock;
++		u64 tmp;
++		u8 bpp;
++		int ret;
++
+ 		ret = camss_get_pixel_clock(&vfe->line[i].subdev.entity,
+-					    &pixel_clock[i]);
++					    &pixel_clock);
+ 		if (ret)
+-			pixel_clock[i] = 0;
++			continue;
++
++		if (i == VFE_LINE_PIX) {
++			tmp = pixel_clock;
++		} else {
++			struct vfe_line *l = &vfe->line[i];
++
++			bpp = camss_format_get_bpp(l->formats, l->nformats,
++						   l->fmt[MSM_VFE_PAD_SINK].code);
++			/*
++			 * RDI on MSM8916 shares vfe0/csi_vfe0 clock and overflows its
++			 * 341-entry UB FIFO at 50 MHz when streaming high-rate RAW10
++			 * frames (~288 MP/s); scale RDI minimum clock by bpp / 12.
++			 */
++			tmp = div_u64(pixel_clock * bpp,
++				      vfe->camss->res->version == CAMSS_8x16 ? 12 : 64);
++		}
++
++		if (min_rate < tmp)
++			min_rate = tmp;
+ 	}
+ 
++	camss_add_clock_margin(&min_rate);
++	return min_rate;
++}
++
++static int vfe_set_clock_rates(struct vfe_device *vfe)
++{
++	struct device *dev = vfe->camss->dev;
++	u64 min_rate = vfe_calc_min_clock_rate(vfe);
++	int i, j;
++	int ret;
++
+ 	for (i = 0; i < vfe->nclocks; i++) {
+ 		struct camss_clock *clock = &vfe->clock[i];
+ 
+ 		if (vfe_match_clock_names(vfe, clock) && vfe_check_clock_levels(clock)) {
+-			u64 min_rate = 0;
+ 			long rate;
+ 
+-			for (j = VFE_LINE_RDI0; j < vfe->res->line_num; j++) {
+-				u32 tmp;
+-				u8 bpp;
+-
+-				if (j == VFE_LINE_PIX) {
+-					tmp = pixel_clock[j];
+-				} else {
+-					struct vfe_line *l = &vfe->line[j];
+-
+-					bpp = camss_format_get_bpp(l->formats,
+-								   l->nformats,
+-								   l->fmt[MSM_VFE_PAD_SINK].code);
+-					tmp = pixel_clock[j] * bpp / 64;
+-				}
+-
+-				if (min_rate < tmp)
+-					min_rate = tmp;
+-			}
+-
+-			camss_add_clock_margin(&min_rate);
+-
+ 			for (j = 0; j < clock->nfreqs; j++)
+ 				if (min_rate < clock->freq[j])
+ 					break;
+@@ -1027,46 +1038,15 @@ static int vfe_set_clock_rates(struct vfe_device *vfe)
+  */
+ static int vfe_check_clock_rates(struct vfe_device *vfe)
+ {
+-	u64 pixel_clock[VFE_LINE_NUM_MAX];
+-	int i, j;
+-	int ret;
+-
+-	for (i = VFE_LINE_RDI0; i < vfe->res->line_num; i++) {
+-		ret = camss_get_pixel_clock(&vfe->line[i].subdev.entity,
+-					    &pixel_clock[i]);
+-		if (ret)
+-			pixel_clock[i] = 0;
+-	}
++	u64 min_rate = vfe_calc_min_clock_rate(vfe);
++	int i;
+ 
+ 	for (i = 0; i < vfe->nclocks; i++) {
+ 		struct camss_clock *clock = &vfe->clock[i];
+ 
+ 		if (vfe_match_clock_names(vfe, clock) && vfe_check_clock_levels(clock)) {
+-			u64 min_rate = 0;
+-			unsigned long rate;
+-
+-			for (j = VFE_LINE_RDI0; j < vfe->res->line_num; j++) {
+-				u32 tmp;
+-				u8 bpp;
+-
+-				if (j == VFE_LINE_PIX) {
+-					tmp = pixel_clock[j];
+-				} else {
+-					struct vfe_line *l = &vfe->line[j];
+-
+-					bpp = camss_format_get_bpp(l->formats,
+-								   l->nformats,
+-								   l->fmt[MSM_VFE_PAD_SINK].code);
+-					tmp = pixel_clock[j] * bpp / 64;
+-				}
+-
+-				if (min_rate < tmp)
+-					min_rate = tmp;
+-			}
+-
+-			camss_add_clock_margin(&min_rate);
++			unsigned long rate = clk_get_rate(clock->clk);
+ 
+-			rate = clk_get_rate(clock->clk);
+ 			if (rate < min_rate)
+ 				return -EBUSY;
+ 		}
+diff --git a/drivers/media/platform/qcom/venus/core.h b/drivers/media/platform/qcom/venus/core.h
+index 7506f5d0f..d3e9ac92f 100644
+--- a/drivers/media/platform/qcom/venus/core.h
++++ b/drivers/media/platform/qcom/venus/core.h
+@@ -520,6 +520,10 @@ struct venus_inst {
+ 	bool drain_active;
+ 	enum venus_inst_modes flags;
+ 	struct ida dpb_ids;
++	atomic_t cap_queued;
++	atomic_t out_queued;
++	atomic_t enc_pending_cnt;
++	bool enc_pending_stop;
+ };
+ 
+ #define IS_V1(core)	((core)->res->hfi_version == HFI_VERSION_1XX)
+diff --git a/drivers/media/platform/qcom/venus/helpers.c b/drivers/media/platform/qcom/venus/helpers.c
+index 747c388fe..bb40c9610 100644
+--- a/drivers/media/platform/qcom/venus/helpers.c
++++ b/drivers/media/platform/qcom/venus/helpers.c
+@@ -1349,6 +1349,72 @@ unsigned int venus_helper_get_opb_size(struct venus_inst *inst)
+ }
+ EXPORT_SYMBOL_GPL(venus_helper_get_opb_size);
+ 
++static int enc_send_eos(struct venus_inst *inst)
++{
++	struct hfi_frame_data fdata = {0};
++
++	fdata.buffer_type = HFI_BUFFER_INPUT;
++	fdata.flags |= HFI_BUFFERFLAG_EOS;
++	fdata.device_addr = 0xdeadb000;
++
++	return hfi_session_process_buf(inst, &fdata);
++}
++
++static bool enc_v1_can_submit_out(struct venus_inst *inst)
++{
++	return atomic_read(&inst->out_queued) < atomic_read(&inst->cap_queued);
++}
++
++static void enc_v1_drain_locked(struct venus_inst *inst)
++{
++	struct venus_buffer *buf, *n;
++	int ret;
++
++	if (!(inst->streamon_out & inst->streamon_cap))
++		return;
++
++	list_for_each_entry_safe(buf, n, &inst->delayed_process, ref_list) {
++		if (!enc_v1_can_submit_out(inst))
++			break;
++
++		list_del_init(&buf->ref_list);
++		atomic_dec_if_positive(&inst->enc_pending_cnt);
++
++		ret = session_process_buf(inst, &buf->vb);
++		if (ret)
++			return_buf_error(inst, &buf->vb);
++		else
++			atomic_inc(&inst->out_queued);
++	}
++
++	if (list_empty(&inst->delayed_process) &&
++	    READ_ONCE(inst->enc_pending_stop) &&
++	    enc_v1_can_submit_out(inst)) {
++		WRITE_ONCE(inst->enc_pending_stop, false);
++		enc_send_eos(inst);
++	}
++}
++
++void venus_helper_enc_drain_pending(struct venus_inst *inst)
++{
++	enc_v1_drain_locked(inst);
++}
++EXPORT_SYMBOL_GPL(venus_helper_enc_drain_pending);
++
++int venus_helper_enc_send_stop(struct venus_inst *inst)
++{
++	if (IS_V1(inst->core) &&
++	    (!list_empty(&inst->delayed_process) || !enc_v1_can_submit_out(inst))) {
++		WRITE_ONCE(inst->enc_pending_stop, true);
++		inst->enc_state = VENUS_ENC_STATE_DRAIN;
++		return 0;
++	}
++
++	inst->enc_state = VENUS_ENC_STATE_DRAIN;
++	return enc_send_eos(inst);
++}
++EXPORT_SYMBOL_GPL(venus_helper_enc_send_stop);
++
+ static void delayed_process_buf_func(struct work_struct *work)
+ {
+ 	struct venus_buffer *buf, *n;
+@@ -1362,6 +1428,11 @@ static void delayed_process_buf_func(struct work_struct *work)
+ 	if (!(inst->streamon_out & inst->streamon_cap))
+ 		goto unlock;
+ 
++	if (inst->session_type == VIDC_SESSION_TYPE_ENC && IS_V1(inst->core)) {
++		enc_v1_drain_locked(inst);
++		goto unlock;
++	}
++
+ 	list_for_each_entry_safe(buf, n, &inst->delayed_process, ref_list) {
+ 		if (buf->flags & HFI_BUFFERFLAG_READONLY)
+ 			continue;
+@@ -1449,6 +1520,8 @@ int venus_helper_vb2_buf_init(struct vb2_buffer *vb)
+ 
+ 	buf->size = vb2_plane_size(vb, 0);
+ 	buf->dma_addr = vb2_dma_contig_plane_dma_addr(vb, 0);
++	INIT_LIST_HEAD(&buf->ref_list);
++	INIT_LIST_HEAD(&buf->reg_list);
+ 
+ 	if (vb->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
+ 		list_add_tail(&buf->reg_list, &inst->registeredbufs);
+@@ -1515,6 +1588,33 @@ void venus_helper_vb2_buf_queue(struct vb2_buffer *vb)
+ 		return;
+ 
+ 	if (vb2_start_streaming_called(vb->vb2_queue)) {
++		if (inst->session_type == VIDC_SESSION_TYPE_ENC && IS_V1(inst->core)) {
++			struct venus_buffer *buf = to_venus_buffer(vbuf);
++
++			if (V4L2_TYPE_IS_CAPTURE(vb->vb2_queue->type)) {
++				ret = session_process_buf(inst, vbuf);
++				if (ret) {
++					return_buf_error(inst, vbuf);
++				} else {
++					atomic_inc(&inst->cap_queued);
++					enc_v1_drain_locked(inst);
++				}
++			} else {
++				if (!list_empty(&inst->delayed_process) ||
++				    !enc_v1_can_submit_out(inst)) {
++					list_add_tail(&buf->ref_list, &inst->delayed_process);
++					atomic_inc(&inst->enc_pending_cnt);
++					return;
++				}
++				ret = session_process_buf(inst, vbuf);
++				if (ret)
++					return_buf_error(inst, vbuf);
++				else
++					atomic_inc(&inst->out_queued);
++			}
++			return;
++		}
++
+ 		ret = is_buf_refed(inst, vbuf);
+ 		if (ret)
+ 			return;
+@@ -1550,6 +1650,15 @@ void venus_helper_vb2_stop_streaming(struct vb2_queue *q)
+ 	mutex_lock(&inst->lock);
+ 
+ 	if (inst->streamon_out & inst->streamon_cap) {
++		struct venus_buffer *pbuf, *pn;
++
++		list_for_each_entry_safe(pbuf, pn, &inst->delayed_process, ref_list)
++			list_del_init(&pbuf->ref_list);
++		atomic_set(&inst->cap_queued, 0);
++		atomic_set(&inst->out_queued, 0);
++		atomic_set(&inst->enc_pending_cnt, 0);
++		WRITE_ONCE(inst->enc_pending_stop, false);
++
+ 		ret = hfi_session_stop(inst);
+ 		ret |= hfi_session_unload_res(inst);
+ 		ret |= venus_helper_unregister_bufs(inst);
+@@ -1681,12 +1790,26 @@ void venus_helper_m2m_device_run(void *priv)
+ 		ret = session_process_buf(inst, &buf->vb);
+ 		if (ret)
+ 			return_buf_error(inst, &buf->vb);
++		else if (inst->session_type == VIDC_SESSION_TYPE_ENC)
++			atomic_inc(&inst->cap_queued);
+ 	}
+ 
+ 	v4l2_m2m_for_each_src_buf_safe(m2m_ctx, buf, n) {
++		if (inst->session_type == VIDC_SESSION_TYPE_ENC && IS_V1(inst->core) &&
++		    (!list_empty(&inst->delayed_process) || !enc_v1_can_submit_out(inst))) {
++			struct venus_buffer *vbuf = to_venus_buffer(&buf->vb);
++
++			if (list_empty(&vbuf->ref_list)) {
++				list_add_tail(&vbuf->ref_list, &inst->delayed_process);
++				atomic_inc(&inst->enc_pending_cnt);
++			}
++			continue;
++		}
+ 		ret = session_process_buf(inst, &buf->vb);
+ 		if (ret)
+ 			return_buf_error(inst, &buf->vb);
++		else if (inst->session_type == VIDC_SESSION_TYPE_ENC)
++			atomic_inc(&inst->out_queued);
+ 	}
+ 
+ 	mutex_unlock(&inst->lock);
+@@ -1734,11 +1857,13 @@ EXPORT_SYMBOL_GPL(venus_helper_session_init);
+ 
+ void venus_helper_init_instance(struct venus_inst *inst)
+ {
+-	if (inst->session_type == VIDC_SESSION_TYPE_DEC) {
+-		INIT_LIST_HEAD(&inst->delayed_process);
+-		INIT_WORK(&inst->delayed_process_work,
+-			  delayed_process_buf_func);
+-	}
++	INIT_LIST_HEAD(&inst->delayed_process);
++	INIT_WORK(&inst->delayed_process_work,
++		  delayed_process_buf_func);
++	atomic_set(&inst->cap_queued, 0);
++	atomic_set(&inst->out_queued, 0);
++	atomic_set(&inst->enc_pending_cnt, 0);
++	WRITE_ONCE(inst->enc_pending_stop, false);
+ }
+ EXPORT_SYMBOL_GPL(venus_helper_init_instance);
+ 
+diff --git a/drivers/media/platform/qcom/venus/helpers.h b/drivers/media/platform/qcom/venus/helpers.h
+index 358e4f39c..1d83181d1 100644
+--- a/drivers/media/platform/qcom/venus/helpers.h
++++ b/drivers/media/platform/qcom/venus/helpers.h
+@@ -52,6 +52,8 @@ unsigned int venus_helper_get_opb_size(struct venus_inst *inst);
+ void venus_helper_acquire_buf_ref(struct vb2_v4l2_buffer *vbuf);
+ void venus_helper_release_buf_ref(struct venus_inst *inst, unsigned int idx);
+ void venus_helper_init_instance(struct venus_inst *inst);
++int venus_helper_enc_send_stop(struct venus_inst *inst);
++void venus_helper_enc_drain_pending(struct venus_inst *inst);
+ int venus_helper_session_init(struct venus_inst *inst);
+ int venus_helper_get_out_fmts(struct venus_inst *inst, u32 fmt, u32 *out_fmt,
+ 			      u32 *out2_fmt, bool ubwc);
+diff --git a/drivers/media/platform/qcom/venus/venc.c b/drivers/media/platform/qcom/venus/venc.c
+index bf53267cb..5f4750c0a 100644
+--- a/drivers/media/platform/qcom/venus/venc.c
++++ b/drivers/media/platform/qcom/venus/venc.c
+@@ -529,7 +529,6 @@ static int
+ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
+ {
+ 	struct venus_inst *inst = to_inst(file);
+-	struct hfi_frame_data fdata = {0};
+ 	int ret = 0;
+ 
+ 	ret = v4l2_m2m_ioctl_try_encoder_cmd(file, fh, cmd);
+@@ -547,13 +546,7 @@ venc_encoder_cmd(struct file *file, void *fh, struct v4l2_encoder_cmd *cmd)
+ 		if (!(inst->streamon_out && inst->streamon_cap))
+ 			goto unlock;
+ 
+-		fdata.buffer_type = HFI_BUFFER_INPUT;
+-		fdata.flags |= HFI_BUFFERFLAG_EOS;
+-		fdata.device_addr = 0xdeadb000;
+-
+-		ret = hfi_session_process_buf(inst, &fdata);
+-
+-		inst->enc_state = VENUS_ENC_STATE_DRAIN;
++		ret = venus_helper_enc_send_stop(inst);
+ 	} else if (cmd->cmd == V4L2_ENC_CMD_START) {
+ 		if (inst->enc_state == VENUS_ENC_STATE_DRAIN) {
+ 			ret = -EBUSY;
+@@ -692,7 +685,6 @@ static int venc_set_properties(struct venus_inst *inst)
+ 		struct hfi_h264_vui_timing_info info;
+ 		struct hfi_h264_entropy_control entropy;
+ 		struct hfi_h264_db_control deblock;
+-		struct hfi_h264_8x8_transform h264_transform;
+ 
+ 		ptype = HFI_PROPERTY_PARAM_VENC_H264_VUI_TIMING_INFO;
+ 		info.enable = 1;
+@@ -724,15 +716,20 @@ static int venc_set_properties(struct venus_inst *inst)
+ 		if (ret)
+ 			return ret;
+ 
+-		ptype = HFI_PROPERTY_PARAM_VENC_H264_TRANSFORM_8X8;
+-		h264_transform.enable_type = 0;
+-		if (ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_HIGH ||
+-		    ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_HIGH)
+-			h264_transform.enable_type = ctr->h264_8x8_transform;
++		if (inst->core->res->hfi_version == HFI_VERSION_4XX ||
++		    inst->core->res->hfi_version == HFI_VERSION_6XX) {
++			struct hfi_h264_8x8_transform h264_transform;
+ 
+-		ret = hfi_session_set_property(inst, ptype, &h264_transform);
+-		if (ret)
+-			return ret;
++			ptype = HFI_PROPERTY_PARAM_VENC_H264_TRANSFORM_8X8;
++			h264_transform.enable_type = 0;
++			if (ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_HIGH ||
++			    ctr->profile.h264 == V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_HIGH)
++				h264_transform.enable_type = ctr->h264_8x8_transform;
++
++			ret = hfi_session_set_property(inst, ptype, &h264_transform);
++			if (ret)
++				return ret;
++		}
+ 
+ 		if (ctr->layer_bitrate) {
+ 			unsigned int i;
+@@ -1152,6 +1149,8 @@ static int venc_queue_setup(struct vb2_queue *q,
+ 		break;
+ 	case V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE:
+ 		*num_planes = inst->fmt_cap->num_planes;
++		if (IS_V1(core))
++			min = 8;
+ 		*num_buffers = max(*num_buffers, min);
+ 		inst->num_output_bufs = *num_buffers;
+ 		sizes[0] = venus_helper_get_framesz(inst->fmt_cap->pixfmt,
+@@ -1369,6 +1368,7 @@ static void venc_buf_done(struct venus_inst *inst, unsigned int buf_type,
+ 	vbuf->flags = flags;
+ 
+ 	if (type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
++		atomic_dec_if_positive(&inst->cap_queued);
+ 		vb = &vbuf->vb2_buf;
+ 		vb2_set_plane_payload(vb, 0, bytesused + data_offset);
+ 		vb->planes[0].data_offset = data_offset;
+@@ -1379,7 +1379,12 @@ static void venc_buf_done(struct venus_inst *inst, unsigned int buf_type,
+ 			inst->enc_state = VENUS_ENC_STATE_STOPPED;
+ 		}
+ 	} else {
++		atomic_dec_if_positive(&inst->out_queued);
+ 		vbuf->sequence = inst->sequence_out++;
++		if (IS_V1(inst->core) &&
++		    (atomic_read(&inst->enc_pending_cnt) > 0 ||
++		     READ_ONCE(inst->enc_pending_stop)))
++			schedule_work(&inst->delayed_process_work);
+ 	}
+ 
+ 	v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_DONE);
+@@ -1538,6 +1543,7 @@ static int venc_close(struct file *file)
+ 	struct venus_inst *inst = to_inst(file);
+ 
+ 	venc_pm_get(inst);
++	cancel_work_sync(&inst->delayed_process_work);
+ 	venus_close_common(inst, file);
+ 	inst->enc_state = VENUS_ENC_STATE_DEINIT;
+ 	venc_pm_put(inst, false);
+@@ -1585,6 +1591,8 @@ static int venc_probe(struct platform_device *pdev)
+ 	vdev->vfl_dir = VFL_DIR_M2M;
+ 	vdev->v4l2_dev = &core->v4l2_dev;
+ 	vdev->device_caps = V4L2_CAP_VIDEO_M2M_MPLANE | V4L2_CAP_STREAMING;
++	if (IS_V1(core))
++		v4l2_disable_ioctl(vdev, VIDIOC_CREATE_BUFS);
+ 
+ 	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
+ 	if (ret)
+diff --git a/drivers/media/platform/qcom/venus/venc_ctrls.c b/drivers/media/platform/qcom/venus/venc_ctrls.c
+index 4d36c44f9..562f1a98b 100644
+--- a/drivers/media/platform/qcom/venus/venc_ctrls.c
++++ b/drivers/media/platform/qcom/venus/venc_ctrls.c
+@@ -415,6 +415,12 @@ static int venc_op_g_volatile_ctrl(struct v4l2_ctrl *ctrl)
+ 		if (!ret)
+ 			ctrl->val = hfi_bufreq_get_count_min(&bufreq, ver);
+ 		break;
++	case V4L2_CID_MIN_BUFFERS_FOR_CAPTURE:
++		ret = venus_helper_get_bufreq(inst, HFI_BUFFER_OUTPUT, &bufreq);
++		if (!ret)
++			ctrl->val = max_t(u32, 4,
++					  hfi_bufreq_get_count_min(&bufreq, ver));
++		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -429,6 +435,7 @@ static const struct v4l2_ctrl_ops venc_ctrl_ops = {
+ 
+ int venc_ctrl_init(struct venus_inst *inst)
+ {
++	struct v4l2_ctrl *ctrl;
+ 	int ret;
+ 	struct v4l2_ctrl_hdr10_mastering_display p_hdr10_mastering = {
+ 		{ 34000, 13250, 7500 },
+@@ -436,7 +443,7 @@ int venc_ctrl_init(struct venus_inst *inst)
+ 	};
+ 	struct v4l2_ctrl_hdr10_cll_info p_hdr10_cll = { 1000, 400 };
+ 
+-	ret = v4l2_ctrl_handler_init(&inst->ctrl_handler, 59);
++	ret = v4l2_ctrl_handler_init(&inst->ctrl_handler, 60);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -519,6 +526,11 @@ int venc_ctrl_init(struct venus_inst *inst)
+ 	v4l2_ctrl_new_std(&inst->ctrl_handler, &venc_ctrl_ops,
+ 			  V4L2_CID_MIN_BUFFERS_FOR_OUTPUT, 4, 11, 1, 4);
+ 
++	ctrl = v4l2_ctrl_new_std(&inst->ctrl_handler, &venc_ctrl_ops,
++				 V4L2_CID_MIN_BUFFERS_FOR_CAPTURE, 1, 32, 1, 4);
++	if (ctrl)
++		ctrl->flags |= V4L2_CTRL_FLAG_VOLATILE;
++
+ 	v4l2_ctrl_new_std(&inst->ctrl_handler, &venc_ctrl_ops,
+ 		V4L2_CID_MPEG_VIDEO_BITRATE, BITRATE_MIN, BITRATE_MAX,
+ 		BITRATE_STEP, BITRATE_DEFAULT);

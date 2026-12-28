@@ -1,0 +1,630 @@
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index f4dab3433..892be48f8 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -54,6 +54,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-alcatel-idol347.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-ark-peach.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-asus-z00l.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-asus-z010d.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-coolpad-b770.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-gplus-fl8005a.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-huawei-g7.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-huawei-y635.dtb
+diff --git a/arch/arm64/boot/dts/qcom/msm8916-coolpad-b770.dts b/arch/arm64/boot/dts/qcom/msm8916-coolpad-b770.dts
+new file mode 100644
+index 000000000..f75ae9022
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/msm8916-coolpad-b770.dts
+@@ -0,0 +1,612 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Device tree for Coolpad B770 (MSM8916)
++ */
++
++/dts-v1/;
++
++#include "msm8916-pm8916.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interconnect/qcom,msm8916.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/sound/apq8016-lpass.h>
++
++/ {
++	model = "Coolpad B770";
++	compatible = "coolpad,b770", "qcom,msm8916";
++	chassis-type = "handset";
++
++	aliases {
++		mmc0 = &sdhc_1; /* eMMC */
++		mmc1 = &sdhc_2; /* SD card */
++		serial0 = &blsp_uart2;
++	};
++
++	chosen {
++		stdout-path = "serial0";
++	};
++
++	reserved-memory {
++		cont_splash_mem: cont-splash@83000000 {
++			reg = <0x0 0x83000000 0x0 0x01400000>;
++			no-map;
++		};
++
++		ramoops@9f000000 {
++			compatible = "ramoops";
++			reg = <0x0 0x9f000000 0x0 0x00100000>;
++			record-size = <0x40000>;
++			console-size = <0x40000>;
++			pmsg-size = <0x40000>;
++			ftrace-size = <0x40000>;
++		};
++	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3500000>;
++		voltage-max-design-microvolt = <4350000>;
++		charge-full-design-microamp-hours = <2500000>;
++
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4320000 100>, <4254000 95>, <4195000 90>,
++			<4141000 85>, <4089000 80>, <4044000 75>,
++			<3989000 70>, <3956000 65>, <3919000 60>,
++			<3874000 55>, <3838000 50>, <3814000 45>,
++			<3797000 40>, <3782000 35>, <3769000 30>,
++			<3754000 25>, <3734000 20>, <3712000 16>,
++			<3689000 13>, <3682000 11>, <3680000 10>,
++			<3679000 9>, <3678000 8>, <3675000 7>,
++			<3668000 6>, <3646000 5>, <3603000 4>,
++			<3543000 3>, <3461000 2>, <3334000 1>,
++			<3000000 0>;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&gpio_keys_default>;
++
++		button-volume-up {
++			label = "Volume Up";
++			gpios = <&tlmm 107 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++		};
++	};
++
++	cam_avdd_2v8: regulator-cam-avdd {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_avdd_2v8";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&tlmm 119 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <5000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_avdd_default>;
++	};
++
++	cam_dvdd_1v2: regulator-cam-dvdd {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_dvdd_1v2";
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		gpio = <&tlmm 120 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <5000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_dvdd_default>;
++	};
++
++	gpio-leds {
++		compatible = "gpio-leds";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&flash_led_default>;
++
++		led-0 {
++			function = LED_FUNCTION_TORCH;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&tlmm 31 GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++
++	usb_id: usb-id {
++		compatible = "linux,extcon-usb-gpio";
++		id-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&usb_id_default>;
++	};
++};
++
++&blsp_i2c2 {
++	status = "okay";
++
++	accelerometer@8 {
++		compatible = "st,lis2dh12-accel";
++		reg = <0x08>;
++
++		vdd-supply = <&pm8916_l17>;
++		vddio-supply = <&pm8916_l16>;
++
++		mount-matrix = "0", "-1", "0",
++			       "1", "0", "0",
++			       "0", "0", "1";
++	};
++
++	light-sensor@23 {
++		compatible = "liteon,ltr559";
++		reg = <0x23>;
++		proximity-near-level = <75>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <113 IRQ_TYPE_EDGE_FALLING>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&light_int_default>;
++
++		vdd-supply = <&pm8916_l17>;
++		vddio-supply = <&pm8916_l6>;
++	};
++};
++
++&blsp_i2c4 {
++	status = "okay";
++
++	tps65132: regulator@3e {
++		compatible = "ti,tps65132";
++		reg = <0x3e>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&tps65132_en_default>;
++
++		reg_lcd_pos: outp {
++			regulator-name = "outp";
++			enable-gpios = <&tlmm 97 GPIO_ACTIVE_HIGH>;
++			regulator-active-discharge = <1>;
++		};
++
++		reg_lcd_neg: outn {
++			regulator-name = "outn";
++			regulator-active-discharge = <1>;
++		};
++	};
++};
++
++&blsp_i2c5 {
++	status = "okay";
++
++	touchscreen@5d {
++		compatible = "goodix,gt911";
++		reg = <0x5d>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <13 IRQ_TYPE_EDGE_FALLING>;
++
++		irq-gpios = <&tlmm 13 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&tlmm 12 GPIO_ACTIVE_HIGH>;
++
++		AVDD28-supply = <&pm8916_l17>;
++		VDDIO-supply = <&pm8916_l6>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&tp_default>;
++	};
++};
++
++&camss {
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port@0 {
++			reg = <0>;
++			csiphy0_ep: endpoint {
++				clock-lanes = <1>;
++				data-lanes = <0 2>;
++				remote-endpoint = <&ov8856_ep>;
++			};
++		};
++
++		port@1 {
++			reg = <1>;
++			csiphy1_ep: endpoint {
++				clock-lanes = <1>;
++				data-lanes = <0>;
++				remote-endpoint = <&gc2355_ep>;
++			};
++		};
++	};
++};
++
++&cci {
++	status = "okay";
++};
++
++&cci_i2c0 {
++	rear_vcm: actuator@c {
++		compatible = "dongwoon,dw9718s";
++		reg = <0x0c>;
++		vdd-supply = <&pm8916_l10>;
++		dongwoon,sac-mode = <4>;
++		dongwoon,vcm-prescale = <0>;
++	};
++
++	camera@10 {
++		compatible = "ovti,ov8856";
++		reg = <0x10>;
++
++		clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++		clock-names = "xvclk";
++		assigned-clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++		assigned-clock-rates = <19200000>;
++
++		dovdd-supply = <&pm8916_l6>;
++		avdd-supply = <&cam_avdd_2v8>;
++		dvdd-supply = <&cam_dvdd_1v2>;
++
++		reset-gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
++		lens-focus = <&rear_vcm>;
++		rotation = <90>;
++		orientation = <1>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk0_default &rear_cam_default>;
++
++		port {
++			ov8856_ep: endpoint {
++				clock-lanes = <0>;
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <720000000 360000000>;
++				remote-endpoint = <&csiphy0_ep>;
++			};
++		};
++	};
++
++	camera@3c {
++		compatible = "galaxycore,gc2355";
++		reg = <0x3c>;
++
++		clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++		clock-names = "xclk";
++		assigned-clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++		assigned-clock-rates = <23880000>;
++
++		iovdd-supply = <&pm8916_l6>;
++		avdd-supply = <&cam_avdd_2v8>;
++		dvdd-supply = <&cam_dvdd_1v2>;
++
++		powerdown-gpios = <&tlmm 33 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&tlmm 28 GPIO_ACTIVE_LOW>;
++		rotation = <90>;
++		orientation = <0>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk1_default &front_cam_default>;
++
++		port {
++			gc2355_ep: endpoint {
++				clock-lanes = <0>;
++				data-lanes = <1>;
++				link-frequencies = /bits/ 64 <420000000>;
++				remote-endpoint = <&csiphy1_ep>;
++			};
++		};
++	};
++};
++
++&blsp_uart2 {
++	status = "okay";
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&blsp_uart2_console_default>;
++	pinctrl-1 = <&blsp_uart2_console_sleep>;
++};
++
++&gpu {
++	interconnects = <&bimc MASTER_GRAPHICS_3D &bimc SLAVE_EBI_CH0>;
++	interconnect-names = "gfx-mem";
++	status = "okay";
++};
++
++&mdss {
++	interconnects = <&snoc MASTER_MDP_PORT0 &bimc SLAVE_EBI_CH0>,
++			<&bimc MASTER_AMPSS_M0 &pcnoc SLAVE_DISPLAY_CFG>;
++	interconnect-names = "mdp0-mem", "cpu-cfg";
++	status = "okay";
++};
++
++&mdss_dsi0 {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&mdss_default>;
++	pinctrl-1 = <&mdss_sleep>;
++
++	panel@0 {
++		compatible = "coolpad,b770-otm9605a";
++		reg = <0>;
++
++		vddio-supply = <&pm8916_l6>;
++		vdd-supply = <&pm8916_l17>;
++		vsp-supply = <&reg_lcd_pos>;
++		vsn-supply = <&reg_lcd_neg>;
++
++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
++		backlight-gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&mdss_dsi0_out>;
++			};
++		};
++	};
++};
++
++&mdss_dsi0_out {
++	data-lanes = <0 1>;
++	remote-endpoint = <&panel_in>;
++};
++
++&mdss_dsi0_phy {
++	qcom,dsi-phy-regulator-ldo-mode;
++};
++
++&lpass {
++	status = "okay";
++};
++
++&lpass_codec {
++	status = "okay";
++};
++
++&pm8916_bms {
++	status = "okay";
++
++	monitored-battery = <&battery>;
++	power-supplies = <&pm8916_charger>;
++};
++
++&pm8916_charger {
++	status = "okay";
++
++	monitored-battery = <&battery>;
++	qcom,fast-charge-safe-current = <900000>;
++	qcom,fast-charge-safe-voltage = <4350000>;
++};
++
++&pm8916_codec {
++	status = "okay";
++
++	qcom,micbias1-ext-cap;
++	qcom,micbias-lvl = <2800>;
++	qcom,mbhc-vthreshold-low = <75 150 237 450 500>;
++	qcom,mbhc-vthreshold-high = <75 150 237 450 500>;
++	qcom,hphl-jack-type-normally-open;
++};
++
++&pm8916_resin {
++	status = "okay";
++	linux,code = <KEY_VOLUMEDOWN>;
++};
++
++&pm8916_rpm_regulators {
++	pm8916_l6: l6 {
++		regulator-always-on;
++	};
++
++	pm8916_l10: l10 {
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++	};
++
++	pm8916_l16: l16 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++	};
++
++	pm8916_l17: l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++};
++
++&pm8916_vib {
++	status = "okay";
++};
++
++&sound {
++	status = "okay";
++
++	pinctrl-0 = <&cdc_pdm_default>;
++	pinctrl-1 = <&cdc_pdm_sleep>;
++	pinctrl-names = "default", "sleep";
++
++	model = "coolpad-b770";
++	audio-routing =
++		"AMIC1", "MIC BIAS Internal1",
++		"AMIC2", "MIC BIAS Internal2",
++		"AMIC3", "MIC BIAS Internal3";
++
++	primary-dai-link {
++		link-name = "WCD";
++		cpu {
++			sound-dai = <&lpass MI2S_PRIMARY>;
++		};
++		codec {
++			sound-dai = <&lpass_codec 0>, <&pm8916_codec 0>;
++		};
++	};
++
++	tertiary-dai-link {
++		link-name = "WCD-Capture";
++		cpu {
++			sound-dai = <&lpass MI2S_TERTIARY>;
++		};
++		codec {
++			sound-dai = <&lpass_codec 1>, <&pm8916_codec 1>;
++		};
++	};
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	status = "okay";
++
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&sdc2_default &sdc2_cd_default>;
++	pinctrl-1 = <&sdc2_sleep &sdc2_cd_sleep>;
++
++	cd-gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
++};
++
++&usb {
++	status = "okay";
++	extcon = <&pm8916_charger>, <&usb_id>;
++	usb-role-switch;
++};
++
++&usb_hs_phy {
++	extcon = <&pm8916_charger>;
++};
++
++&venus {
++	status = "okay";
++};
++
++&venus_mem {
++	status = "okay";
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&wcnss_mem {
++	status = "okay";
++};
++
++&tlmm {
++	gpio_keys_default: gpio-keys-default-state {
++		pins = "gpio107";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	usb_id_default: usb-id-default-state {
++		pins = "gpio110";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-pull-up;
++	};
++
++	mdss_default: mdss-default-state {
++		pins = "gpio25", "gpio98";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	mdss_sleep: mdss-sleep-state {
++		pins = "gpio25", "gpio98";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
++	sdc2_cd_default: sdc2-cd-default-state {
++		pins = "gpio38";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	sdc2_cd_sleep: sdc2-cd-sleep-state {
++		pins = "gpio38";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	tps65132_en_default: tps65132-en-default-state {
++		pins = "gpio97";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	light_int_default: light-int-default-state {
++		pins = "gpio113";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	tp_default: tp-default-state {
++		pins = "gpio12", "gpio13";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	flash_led_default: flash-led-default-state {
++		pins = "gpio31";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_mclk0_default: cam-mclk0-default-state {
++		pins = "gpio26";
++		function = "cam_mclk0";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_mclk1_default: cam-mclk1-default-state {
++		pins = "gpio27";
++		function = "cam_mclk1";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_avdd_default: cam-avdd-default-state {
++		pins = "gpio119";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_dvdd_default: cam-dvdd-default-state {
++		pins = "gpio120";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	rear_cam_default: rear-cam-default-state {
++		pins = "gpio34", "gpio35";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
++	front_cam_default: front-cam-default-state {
++		pins = "gpio28", "gpio33";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++};

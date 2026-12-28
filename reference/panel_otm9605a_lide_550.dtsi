@@ -1,0 +1,24 @@
+&mdss_dsi0 {
+	panel@0 {
+		compatible = "mdss,otm9605a-lide-550";
+		reg = <0>;
+
+		vddio-supply = <&...>;
+		vdd-supply = <&...>;
+		vsp-supply = <&...>;
+		vsn-supply = <&...>;
+		reset-gpios = <&tlmm XY GPIO_ACTIVE_LOW>;
+		backlight-gpios = <&tlmm XY GPIO_ACTIVE_HIGH>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1>;
+	remote-endpoint = <&panel_in>;
+};

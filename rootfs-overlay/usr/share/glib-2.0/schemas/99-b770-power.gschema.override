@@ -1,0 +1,17 @@
+[sm.puri.phosh]
+enable-suspend=true
+
+[sm.puri.phosh:Phosh]
+enable-suspend=true
+
+[org.gnome.settings-daemon.plugins.power]
+sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-type='suspend'
+sleep-inactive-battery-timeout=300
+power-button-action='nothing'
+
+[org.gnome.settings-daemon.plugins.power:Phosh]
+sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-type='suspend'
+sleep-inactive-battery-timeout=300
+power-button-action='nothing'

@@ -1,0 +1,2 @@
+# Coolpad B770 LTR-559 sits behind dark cover glass: bump ALS integration time (0.2s) and gain (96x)
+ACTION=="add|change", SUBSYSTEM=="iio", ATTR{name}=="ltr559", RUN+="/bin/sh -c 'echo 0.200000 > /sys$devpath/in_intensity_integration_time; echo 0.010000 > /sys$devpath/in_intensity_scale'"

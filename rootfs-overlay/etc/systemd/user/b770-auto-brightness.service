@@ -1,0 +1,15 @@
+[Unit]
+Description=Coolpad B770 Adaptive Auto-Brightness Controller
+After=org.gnome.SettingsDaemon.Power.target
+PartOf=graphical-session.target
+ConditionUser=!root
+ConditionUser=!_greetd
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/b770-auto-brightness
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

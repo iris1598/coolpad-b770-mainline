@@ -1,0 +1,148 @@
+Index: libcamera-src/src/ipa/libipa/camera_sensor_helper.cpp
+===================================================================
+--- libcamera-src.orig/src/ipa/libipa/camera_sensor_helper.cpp
++++ libcamera-src/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -519,6 +519,18 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("gc08a3", CameraSensorHelperGc08a3)
+ 
++class CameraSensorHelperGc2355 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperGc2355()
++	{
++		/* Measured dark level ~0-5 at 10bits; conservative 4 -> 256 in 16bits. */
++		blackLevel_ = 256;
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 64 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("gc2355", CameraSensorHelperGc2355)
++
+ class CameraSensorHelperHm1246 : public CameraSensorHelper
+ {
+ public:
+@@ -863,6 +875,18 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov64a40", CameraSensorHelperOv64a40)
+ 
++class CameraSensorHelperOv8856 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv8856()
++	{
++		/* Measured optical black ~64 at 10bits -> 4096 in 16bits. */
++		blackLevel_ = 4096;
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 128 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov8856", CameraSensorHelperOv8856)
++
+ class CameraSensorHelperOv8858 : public CameraSensorHelper
+ {
+ public:
+Index: libcamera-src/src/ipa/softisp/algorithms/adjust.cpp
+===================================================================
+--- libcamera-src.orig/src/ipa/softisp/algorithms/adjust.cpp
++++ libcamera-src/src/ipa/softisp/algorithms/adjust.cpp
+@@ -24,24 +24,32 @@ constexpr float kDefaultSaturation = 1.0
+ 
+ LOG_DEFINE_CATEGORY(IPASoftIspAdjust)
+ 
+-int Adjust::init(IPAContext &context, [[maybe_unused]] const ValueNode &tuningData)
++int Adjust::init(IPAContext &context, const ValueNode &tuningData)
+ {
++	defaultGamma_ = tuningData["gamma"].get<float>(kDefaultGamma);
++	defaultContrast_ = tuningData["contrast"].get<float>();
++	defaultSaturation_ = tuningData["saturation"].get<float>();
++
+ 	context.ctrlMap[&controls::Gamma] =
+-		ControlInfo(0.1f, 10.0f, kDefaultGamma);
++		ControlInfo(0.1f, 10.0f, defaultGamma_);
+ 	context.ctrlMap[&controls::Contrast] =
+-		ControlInfo(0.0f, 2.0f, kDefaultContrast);
++		ControlInfo(0.0f, 2.0f, defaultContrast_.value_or(kDefaultContrast));
+ 	if (context.ccmEnabled)
+ 		context.ctrlMap[&controls::Saturation] =
+-			ControlInfo(0.0f, 2.0f, kDefaultSaturation);
++			ControlInfo(0.0f, 2.0f,
++				    defaultSaturation_.value_or(kDefaultSaturation));
+ 	return 0;
+ }
+ 
+ int Adjust::configure(IPAContext &context,
+ 		      [[maybe_unused]] const IPAConfigInfo &configInfo)
+ {
+-	context.activeState.knobs.gamma = kDefaultGamma;
+-	context.activeState.knobs.contrast = std::optional<float>();
+-	context.activeState.knobs.saturation = std::optional<float>();
++	context.activeState.knobs.gamma = defaultGamma_;
++	context.activeState.knobs.contrast = defaultContrast_;
++	if (context.ccmEnabled)
++		context.activeState.knobs.saturation = defaultSaturation_;
++	else
++		context.activeState.knobs.saturation = std::optional<float>();
+ 
+ 	return 0;
+ }
+Index: libcamera-src/src/ipa/softisp/algorithms/adjust.h
+===================================================================
+--- libcamera-src.orig/src/ipa/softisp/algorithms/adjust.h
++++ libcamera-src/src/ipa/softisp/algorithms/adjust.h
+@@ -43,6 +43,10 @@ public:
+ 
+ private:
+ 	void applySaturation(Matrix<float, 3, 3> &ccm, float saturation);
++
++	float defaultGamma_;
++	std::optional<float> defaultContrast_;
++	std::optional<float> defaultSaturation_;
+ };
+ 
+ } /* namespace ipa::softisp::algorithms */
+Index: libcamera-src/src/libcamera/sensor/camera_sensor_properties.cpp
+===================================================================
+--- libcamera-src.orig/src/libcamera/sensor/camera_sensor_properties.cpp
++++ libcamera-src/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -132,6 +132,16 @@ const CameraSensorProperties *CameraSens
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "gc2355", {
++			.unitCellSize = { 1750, 1750 },
++			.testPatternModes = { },
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "hi846", {
+ 			.unitCellSize = { 1120, 1120 },
+ 			.testPatternModes = {
+@@ -523,6 +533,25 @@ const CameraSensorProperties *CameraSens
+ 				.vblankDelay = 2,
+ 				.hblankDelay = 2
+ 			},
++		} },
++		{ "ov8856", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeColorBars, 1 },
++				/*
++				 * No corresponding test pattern modes for:
++				 * 2: "Top-Bottom Darker Color Bar",
++				 * 3: "Right-Left Darker Color Bar",
++				 * 4: "Bottom-Top Darker Color Bar"
++				 */
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 1,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
+ 		} },
+ 		{ "ov8858", {
+ 			.unitCellSize = { 1120, 1120 },

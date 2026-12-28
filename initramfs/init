@@ -1,0 +1,81 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+BB=/bin/busybox
+
+$BB mount -t proc proc /proc
+$BB mount -t sysfs sysfs /sys
+$BB mount -t devtmpfs devtmpfs /dev 2>/dev/null
+$BB mkdir -p /dev/pts /sys/fs/pstore
+$BB mount -t devpts devpts /dev/pts 2>/dev/null
+$BB mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+
+echo "B770-INITRD: booting Stage 6..." > /dev/kmsg
+
+# Parse root= and b770.rescue from kernel cmdline
+ROOTDEV=/dev/mmcblk0p32
+RESCUE=0
+for arg in $($BB cat /proc/cmdline); do
+  case "$arg" in
+    root=*) ROOTDEV="${arg#root=}" ;;
+    b770.rescue|b770.rescue=1) RESCUE=1 ;;
+  esac
+done
+
+# Wait up to 15s for eMMC
+n=0
+while [ $n -lt 30 ] && [ ! -b "$ROOTDEV" ]; do
+  $BB sleep 0.5
+  n=$((n + 1))
+done
+
+# Clear misc BCB if present
+for d in /sys/class/block/mmcblk0p*; do
+  [ -e "$d/uevent" ] || continue
+  if $BB grep -q "PARTNAME=misc" "$d/uevent" 2>/dev/null; then
+    MISC=/dev/$($BB basename "$d")
+    $BB dd if=/dev/zero of="$MISC" bs=2048 count=1 conv=notrunc 2>/dev/null
+    break
+  fi
+done
+
+if [ "$RESCUE" -eq 0 ] && [ -b "$ROOTDEV" ]; then
+  if $BB mount -t ext4 -o rw "$ROOTDEV" /newroot 2>/dev/null; then
+    if [ -x /newroot/sbin/init ] || [ -L /newroot/sbin/init ]; then
+      echo "B770-INITRD: switching root to $ROOTDEV" > /dev/kmsg
+      $BB mkdir -p /newroot/proc /newroot/sys /newroot/dev /newroot/run /newroot/tmp
+      $BB mount --move /proc /newroot/proc
+      $BB mount --move /sys /newroot/sys
+      $BB mount --move /dev /newroot/dev
+      exec $BB switch_root /newroot /sbin/init
+    fi
+    $BB umount /newroot 2>/dev/null
+  fi
+fi
+
+echo "B770-INITRD: ENTERING USB RESCUE SHELL (root=$ROOTDEV)" > /dev/kmsg
+$BB mkdir -p /sys/kernel/config
+$BB mount -t configfs none /sys/kernel/config 2>/dev/null
+G=/sys/kernel/config/usb_gadget/g1
+$BB mkdir -p $G $G/strings/0x409 $G/configs/c.1/strings/0x409 $G/functions/acm.usb0 $G/functions/ncm.usb0
+echo 0x1d6b > $G/idVendor
+echo 0x0104 > $G/idProduct
+echo "B770A1" > $G/strings/0x409/serialnumber
+echo "Coolpad" > $G/strings/0x409/manufacturer
+echo "B770 rescue" > $G/strings/0x409/product
+echo "ACM + NCM" > $G/configs/c.1/strings/0x409/configuration
+echo 02:1a:11:00:01:00 > $G/functions/ncm.usb0/dev_addr
+echo 02:1a:11:00:01:01 > $G/functions/ncm.usb0/host_addr
+$BB ln -s $G/functions/acm.usb0 $G/configs/c.1/acm.usb0 2>/dev/null
+$BB ln -s $G/functions/ncm.usb0 $G/configs/c.1/ncm.usb0 2>/dev/null
+UDC=$($BB ls /sys/class/udc 2>/dev/null | $BB head -1)
+[ -n "$UDC" ] && echo "$UDC" > $G/UDC
+n=0
+while [ $n -lt 20 ] && [ ! -e /sys/class/net/usb0 ]; do $BB sleep 0.25; n=$((n + 1)); done
+if [ -e /sys/class/net/usb0 ]; then
+  $BB ifconfig usb0 192.168.42.2 netmask 255.255.255.0 up
+  $BB touch /tmp/udhcpd.leases
+  $BB udhcpd -f /etc/udhcpd.conf >/dev/null 2>&1 &
+  $BB telnetd -l /bin/sh -b 0.0.0.0:23 >/dev/null 2>&1 &
+fi
+[ -e /dev/ttyGS0 ] && $BB setsid $BB sh -c 'exec /bin/busybox sh -i' < /dev/ttyGS0 > /dev/ttyGS0 2>&1 &
+while true; do $BB sleep 60; done

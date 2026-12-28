@@ -1,0 +1,139 @@
+diff --git a/sound/soc/codecs/msm8916-wcd-analog.c b/sound/soc/codecs/msm8916-wcd-analog.c
+index b0934faa7..9b76baaff 100644
+--- a/sound/soc/codecs/msm8916-wcd-analog.c
++++ b/sound/soc/codecs/msm8916-wcd-analog.c
+@@ -11,6 +11,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/mutex.h>
+ #include <sound/soc.h>
+ #include <sound/pcm.h>
+ #include <sound/pcm_params.h>
+@@ -294,6 +295,7 @@ struct pm8916_wcd_analog_priv {
+ 	/* special event to detect accessory type */
+ 	int	mbhc_btn0_released;
+ 	bool	detect_accessory_type;
++	struct mutex mbhc_lock;
+ 	struct clk *mclk;
+ 	struct snd_soc_component *component;
+ 	struct regulator_bulk_data supplies[ARRAY_SIZE(supply_names)];
+@@ -998,7 +1000,9 @@ static int pm8916_wcd_analog_set_jack(struct snd_soc_component *component,
+ 		}
+ 	}
+ 
++	mutex_lock(&wcd->mbhc_lock);
+ 	wcd->jack = jack;
++	mutex_unlock(&wcd->mbhc_lock);
+ 
+ 	return 0;
+ }
+@@ -1007,6 +1011,8 @@ static irqreturn_t mbhc_btn_release_irq_handler(int irq, void *arg)
+ {
+ 	struct pm8916_wcd_analog_priv *priv = arg;
+ 
++	mutex_lock(&priv->mbhc_lock);
++
+ 	if (priv->detect_accessory_type) {
+ 		struct snd_soc_component *component = priv->component;
+ 		u32 val = snd_soc_component_read(component, CDC_A_MBHC_RESULT_1);
+@@ -1015,10 +1021,14 @@ static irqreturn_t mbhc_btn_release_irq_handler(int irq, void *arg)
+ 		if ((val != -1) && !(val & CDC_A_MBHC_RESULT_1_BTN_RESULT_MASK))
+ 			priv->mbhc_btn0_released = true;
+ 
+-	} else {
++		if (priv->jack)
++			snd_soc_jack_report(priv->jack, 0, btn_mask);
++	} else if (priv->jack) {
+ 		snd_soc_jack_report(priv->jack, 0, btn_mask);
+ 	}
+ 
++	mutex_unlock(&priv->mbhc_lock);
++
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -1028,6 +1038,17 @@ static irqreturn_t mbhc_btn_press_irq_handler(int irq, void *arg)
+ 	struct snd_soc_component *component = priv->component;
+ 	u32 btn_result;
+ 
++	mutex_lock(&priv->mbhc_lock);
++
++	/*
++	 * Ignore headset button interrupts until mechanical jack insertion has
++	 * settled; otherwise spurious hits while unplugged can stick volume keys.
++	 */
++	if (!priv->jack || priv->detect_accessory_type) {
++		mutex_unlock(&priv->mbhc_lock);
++		return IRQ_HANDLED;
++	}
++
+ 	btn_result = snd_soc_component_read(component, CDC_A_MBHC_RESULT_1) &
+ 				  CDC_A_MBHC_RESULT_1_BTN_RESULT_MASK;
+ 
+@@ -1045,10 +1066,7 @@ static irqreturn_t mbhc_btn_press_irq_handler(int irq, void *arg)
+ 		snd_soc_jack_report(priv->jack, SND_JACK_BTN_1, btn_mask);
+ 		break;
+ 	case 0x0:
+-		/* handle BTN_0 specially for type detection */
+-		if (!priv->detect_accessory_type)
+-			snd_soc_jack_report(priv->jack,
+-					    SND_JACK_BTN_0, btn_mask);
++		snd_soc_jack_report(priv->jack, SND_JACK_BTN_0, btn_mask);
+ 		break;
+ 	default:
+ 		dev_err(component->dev,
+@@ -1056,6 +1074,8 @@ static irqreturn_t mbhc_btn_press_irq_handler(int irq, void *arg)
+ 		break;
+ 	}
+ 
++	mutex_unlock(&priv->mbhc_lock);
++
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -1108,12 +1128,18 @@ static irqreturn_t pm8916_mbhc_switch_irq_handler(int irq, void *arg)
+ 	bool ins = false;
+ 	int report;
+ 
++	mutex_lock(&priv->mbhc_lock);
++
+ 	if (snd_soc_component_read(component, CDC_A_MBHC_DET_CTL_1) &
+ 				CDC_A_MBHC_DET_CTL_MECH_DET_TYPE_MASK)
+ 		ins = true;
+ 
+ 	report = pm8916_wcd_analog_switch_check(priv, ins);
+-	snd_soc_jack_report(priv->jack, report, hs_jack_mask);
++	if (priv->jack)
++		snd_soc_jack_report(priv->jack, report,
++				    ins ? hs_jack_mask : (hs_jack_mask | btn_mask));
++
++	mutex_unlock(&priv->mbhc_lock);
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -1122,8 +1148,13 @@ static int pm8916_wcd_analog_jack_status_check(void *data)
+ {
+ 	struct pm8916_wcd_analog_priv *wcd = data;
+ 	bool ins = gpiod_get_value_cansleep(wcd->jack_gpio.desc);
++	int report;
+ 
+-	return pm8916_wcd_analog_switch_check(wcd, ins);
++	mutex_lock(&wcd->mbhc_lock);
++	report = pm8916_wcd_analog_switch_check(wcd, ins);
++	mutex_unlock(&wcd->mbhc_lock);
++
++	return report;
+ }
+ 
+ static struct snd_soc_dai_driver pm8916_wcd_analog_dai[] = {
+@@ -1230,6 +1261,9 @@ static int pm8916_wcd_analog_spmi_probe(struct platform_device *pdev)
+ 	if (!priv)
+ 		return -ENOMEM;
+ 
++	mutex_init(&priv->mbhc_lock);
++	priv->detect_accessory_type = true;
++
+ 	ret = pm8916_wcd_analog_parse_dt(dev, priv);
+ 	if (ret < 0)
+ 		return ret;

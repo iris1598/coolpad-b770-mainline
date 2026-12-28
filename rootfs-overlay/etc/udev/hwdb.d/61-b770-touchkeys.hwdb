@@ -1,0 +1,5 @@
+# Coolpad B770 Goodix GT9157 capacitive touch buttons (left=Menu, center=Home, right=Back)
+evdev:input:b0018v0416p23C5*
+ KEYBOARD_KEY_00=menu
+ KEYBOARD_KEY_01=leftmeta
+ KEYBOARD_KEY_02=esc

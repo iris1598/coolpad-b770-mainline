@@ -1,0 +1,219 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use IO::Select;
+use Fcntl qw(:flock);
+use Time::HiRes qw(sleep time);
+
+$SIG{PIPE} = 'IGNORE';
+STDOUT->autoflush(1);
+STDERR->autoflush(1);
+
+my $LUX_PATH    = '/sys/bus/iio/devices/iio:device2/in_illuminance_input';
+my $BL_PATH     = '/sys/class/backlight/1a98000.dsi.0/brightness';
+my $BL_MAX_PATH = '/sys/class/backlight/1a98000.dsi.0/max_brightness';
+my $BL_PWR_PATH = '/sys/class/backlight/1a98000.dsi.0/bl_power';
+
+my $GSD_DEST = 'org.gnome.SettingsDaemon.Power';
+my $GSD_PATH = '/org/gnome/SettingsDaemon/Power';
+my $GSD_IFACE = 'org.gnome.SettingsDaemon.Power.Screen';
+
+sub read_int {
+    my ($path) = @_;
+    open(my $fh, '<', $path) or return undef;
+    my $line = <$fh>;
+    close($fh);
+    return undef unless defined $line;
+    $line =~ s/^\s+|\s+$//g;
+    return ($line =~ /^-?\d+$/) ? int($line) : undef;
+}
+
+sub clamp {
+    my ($v, $lo, $hi) = @_;
+    return $v < $lo ? $lo : ($v > $hi ? $hi : $v);
+}
+
+sub get_ambient_enabled {
+    my $out = `gsettings get org.gnome.settings-daemon.plugins.power ambient-enabled 2>/dev/null`;
+    return ($out =~ /true/) ? 1 : 0;
+}
+
+sub get_prop_brightness {
+    my $out = `gdbus call --session --dest $GSD_DEST --object-path $GSD_PATH --method org.freedesktop.DBus.Properties.Get $GSD_IFACE Brightness 2>/dev/null`;
+    if ($out =~ /<(-?\d+)>/) {
+        return int($1);
+    }
+    return undef;
+}
+
+sub set_prop_brightness {
+    my ($pct) = @_;
+    $pct = clamp(int($pct), 1, 100);
+    my $pid = fork();
+    return 0 unless defined $pid;
+    if ($pid == 0) {
+        open(STDOUT, '>', '/dev/null');
+        open(STDERR, '>', '/dev/null');
+        exec(
+            'gdbus', 'call', '--session',
+            '--dest', $GSD_DEST,
+            '--object-path', $GSD_PATH,
+            '--method', 'org.freedesktop.DBus.Properties.Set',
+            $GSD_IFACE, 'Brightness', "<int32 $pct>"
+        );
+        exit 127;
+    }
+    waitpid($pid, 0);
+    return ($? == 0) ? 1 : 0;
+}
+
+sub curve_pct {
+    my ($lux) = @_;
+    $lux = 0 if $lux < 0;
+    my $pct = 12.0 + 22.0 * (log($lux + 1.0) / log(10.0));
+    return clamp($pct, 12.0, 100.0);
+}
+
+my $max_bl = read_int($BL_MAX_PATH) || 255;
+my $ambient_enabled = get_ambient_enabled();
+my $prop_pct = get_prop_brightness();
+$prop_pct = 30 unless defined $prop_pct && $prop_pct >= 0;
+
+my $last_set_prop = $prop_pct;
+my %pending_self_sets;
+my $ema_lux = undef;
+my $manual_offset = 0.0;
+my $hold_until = 0.0;
+my $was_blanked = 0;
+
+# Monitor gsettings ambient-enabled & gsd-power Brightness changes without polling D-Bus
+open(my $gs_mon, '-|', 'stdbuf', '-oL', 'gsettings', 'monitor', 'org.gnome.settings-daemon.plugins.power', 'ambient-enabled')
+    or die "Failed to start gsettings monitor: $!";
+open(my $db_mon, '-|', 'stdbuf', '-oL', 'gdbus', 'monitor', '--session', '--dest', $GSD_DEST, '--object-path', $GSD_PATH)
+    or die "Failed to start gdbus monitor: $!";
+
+my $sel = IO::Select->new($gs_mon, $db_mon);
+my $gs_buf = '';
+my $db_buf = '';
+
+while (1) {
+    my $tick_start = time();
+    my @ready = $sel->can_read(0.35);
+    for my $fh (@ready) {
+        my $chunk = '';
+        my $n = sysread($fh, $chunk, 4096);
+        if (!defined($n) || $n == 0) {
+            exit 1; # let systemd restart cleanly if dbus/session restarts
+        }
+        if ($fh == $gs_mon) {
+            $gs_buf .= $chunk;
+            while ($gs_buf =~ s/^(.*?)\n//) {
+                my $line = $1;
+                if ($line =~ /ambient-enabled:\s*(true|false)/) {
+                    my $new_en = ($1 eq 'true') ? 1 : 0;
+                    if ($new_en != $ambient_enabled) {
+                        $ambient_enabled = $new_en;
+                        if ($ambient_enabled) {
+                            $ema_lux = undef;
+                            $manual_offset = 0.0;
+                            $hold_until = 0.0;
+                            my $cur = get_prop_brightness();
+                            $last_set_prop = $cur if defined $cur && $cur >= 0;
+                        }
+                    }
+                }
+            }
+        } elsif ($fh == $db_mon) {
+            $db_buf .= $chunk;
+            while ($db_buf =~ s/^(.*?)\n//) {
+                my $line = $1;
+                if ($line =~ /'Brightness':\s*<(-?\d+)>/) {
+                    my $new_br = int($1);
+                    if ($pending_self_sets{$new_br} && $pending_self_sets{$new_br} > 0) {
+                        $pending_self_sets{$new_br}--;
+                    } else {
+                        # Manual adjustment by user (or external tool)
+                        $prop_pct = $new_br;
+                        $last_set_prop = $new_br;
+                        if (defined $ema_lux) {
+                            my $base = curve_pct($ema_lux);
+                            $manual_offset = clamp($new_br - $base, -40.0, 40.0);
+                        }
+                        $hold_until = time() + 6.0;
+                    }
+                }
+            }
+        }
+    }
+
+    my $now = time();
+    if (!$ambient_enabled) {
+        sleep(0.3) if ($now - $tick_start) < 0.2;
+        next;
+    }
+
+    my $blp = read_int($BL_PWR_PATH);
+    if (!defined($blp) || $blp != 0) {
+        $was_blanked = 1;
+        sleep(0.4);
+        next;
+    }
+
+    if ($was_blanked) {
+        $was_blanked = 0;
+        $ema_lux = undef;
+        $manual_offset = 0.0;
+        $hold_until = 0.0;
+        my $cur = get_prop_brightness();
+        if (defined $cur && $cur >= 0) {
+            $prop_pct = $cur;
+            $last_set_prop = $cur;
+        }
+        %pending_self_sets = ();
+    }
+
+    # Detect idle-dim: hardware backlight significantly lower than Screen.Brightness while awake
+    my $hw = read_int($BL_PATH);
+    if (defined $hw && $max_bl > 0) {
+        my $hw_pct = ($hw * 100.0) / $max_bl;
+        if ($last_set_prop - $hw_pct > 10.0) {
+            # gsd-power is idle-dimming right now; do not overwrite idle dim
+            sleep(0.35);
+            next;
+        }
+    }
+
+    my $lux = read_int($LUX_PATH);
+    if (!defined $lux) {
+        sleep(0.5);
+        next;
+    }
+
+    if (!defined $ema_lux) {
+        $ema_lux = $lux + 0.0;
+    } else {
+        my $big_jump = ($lux > ($ema_lux * 2.0 + 15.0)) || ($ema_lux > ($lux * 2.0 + 15.0));
+        my $alpha = $big_jump ? 0.55 : 0.28;
+        $ema_lux = $alpha * $lux + (1.0 - $alpha) * $ema_lux;
+    }
+
+    if ($now < $hold_until) {
+        next;
+    }
+
+    my $target = clamp(int(curve_pct($ema_lux) + $manual_offset + 0.5), 10, 100);
+    my $diff = $target - $last_set_prop;
+
+    if (abs($diff) >= 5 || ($target <= 15 && abs($diff) >= 3)) {
+        my $step = clamp($diff, -6, 6);
+        my $next_pct = clamp($last_set_prop + $step, 10, 100);
+        if ($next_pct != $last_set_prop) {
+            $pending_self_sets{$next_pct} = ($pending_self_sets{$next_pct} || 0) + 1;
+            if (set_prop_brightness($next_pct)) {
+                $last_set_prop = $next_pct;
+                $prop_pct = $next_pct;
+            }
+        }
+        sleep(0.20);
+    }
+}

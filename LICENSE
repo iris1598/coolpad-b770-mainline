@@ -1,0 +1,27 @@
+Coolpad B770 Mainline Linux Port
+=================================
+
+Unless otherwise noted in individual file headers:
+
+1. Linux kernel device tree, kernel driver sources, kernel patches, and
+   configuration files under `kernel/` and `userspace/camera/libcamera-0.8.0/`
+   follow upstream licensing:
+   - Linux kernel & DTS files (`kernel/`): GNU General Public License v2.0 only
+     (`GPL-2.0-only` / `LICENSES/GPL-2.0-only.txt`), matching each file's SPDX
+     identifier.
+   - `lk2nd` device tree & patches (`lk2nd/`): BSD-3-Clause (matching upstream
+     `msm8916-mainline/lk2nd`).
+   - `pipewire-1.4.2-spa` patches (`userspace/camera/pipewire-1.4.2-spa/`): MIT
+     (matching upstream PipeWire SPA libcamera plugin).
+   - `libcamera` patches (`userspace/camera/libcamera-0.8.0/`): LGPL-2.1-or-later
+     (matching upstream `libcamera`).
+
+2. Original build scripts (`scripts/`), initramfs helpers (`initramfs/`),
+   rootfs configuration overlays (`rootfs-overlay/`), userspace helpers
+   (`userspace/tools/`), and documentation (`docs/`, `README.md`) in this
+   repository are licensed under the MIT License (`LICENSES/MIT.txt`).
+
+3. Proprietary Qualcomm / Coolpad firmware blobs are NOT included in this
+   repository and remain the property of their respective copyright holders.
+   See `firmware/README.md` for clean extraction instructions from your own
+   device's stock partitions.

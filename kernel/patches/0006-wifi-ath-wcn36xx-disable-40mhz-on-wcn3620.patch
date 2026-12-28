@@ -1,0 +1,18 @@
+diff --git a/drivers/net/wireless/ath/wcn36xx/main.c b/drivers/net/wireless/ath/wcn36xx/main.c
+index c3f086087..36ef6bbf2 100644
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -1438,7 +1438,12 @@ static int wcn36xx_init_ieee80211(struct wcn36xx *wcn)
+ 		BIT(NL80211_IFTYPE_MESH_POINT);
+ 
+ 	wcn->hw->wiphy->bands[NL80211_BAND_2GHZ] = &wcn_band_2ghz;
+-	if (wcn->rf_id != RF_IRIS_WCN3620)
++	/* WCN3620 stock WCNSS firmware rejects 40 MHz bonding on 2.4 GHz */
++	if (wcn->rf_id == RF_IRIS_WCN3620)
++		wcn_band_2ghz.ht_cap.cap &= ~(IEEE80211_HT_CAP_DSSSCCK40 |
++					      IEEE80211_HT_CAP_SGI_40 |
++					      IEEE80211_HT_CAP_SUP_WIDTH_20_40);
++	else
+ 		wcn->hw->wiphy->bands[NL80211_BAND_5GHZ] = &wcn_band_5ghz;
+ 
+ 	if (wcn->rf_id == RF_IRIS_WCN3680)

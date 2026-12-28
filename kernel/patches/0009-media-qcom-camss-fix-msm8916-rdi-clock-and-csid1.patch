@@ -1,0 +1,171 @@
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index 00b87fd9a..516d4b706 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -4351,6 +4351,11 @@ static int vfe_parent_dev_ops_get(struct camss *camss, int id)
+ {
+ 	int ret = -EINVAL;
+ 
++	if (camss->res->vfe_num == 1 &&
++	    (camss->res->version == CAMSS_8x16 ||
++	     camss->res->version == CAMSS_8x39))
++		id = 0;
++
+ 	if (id < camss->res->vfe_num) {
+ 		struct vfe_device *vfe = &camss->vfe[id];
+ 
+@@ -4362,6 +4367,11 @@ static int vfe_parent_dev_ops_get(struct camss *camss, int id)
+ 
+ static int vfe_parent_dev_ops_put(struct camss *camss, int id)
+ {
++	if (camss->res->vfe_num == 1 &&
++	    (camss->res->version == CAMSS_8x16 ||
++	     camss->res->version == CAMSS_8x39))
++		id = 0;
++
+ 	if (id < camss->res->vfe_num) {
+ 		struct vfe_device *vfe = &camss->vfe[id];
+ 
+diff --git a/drivers/media/platform/qcom/camss/camss-vfe.c b/drivers/media/platform/qcom/camss/camss-vfe.c
+index 5baf0e3d4..bbe73a66c 100644
+--- a/drivers/media/platform/qcom/camss/camss-vfe.c
++++ b/drivers/media/platform/qcom/camss/camss-vfe.c
+@@ -943,48 +943,59 @@ static bool vfe_check_clock_levels(struct camss_clock *clock)
+  *
+  * Return 0 on success or a negative error code otherwise
+  */
+-static int vfe_set_clock_rates(struct vfe_device *vfe)
++static u64 vfe_calc_min_clock_rate(struct vfe_device *vfe)
+ {
+-	struct device *dev = vfe->camss->dev;
+-	u64 pixel_clock[VFE_LINE_NUM_MAX];
+-	int i, j;
+-	int ret;
++	u64 min_rate = 0;
++	int i;
+ 
+ 	for (i = VFE_LINE_RDI0; i < vfe->res->line_num; i++) {
++		u64 pixel_clock;
++		u64 tmp;
++		u8 bpp;
++		int ret;
++
+ 		ret = camss_get_pixel_clock(&vfe->line[i].subdev.entity,
+-					    &pixel_clock[i]);
++					    &pixel_clock);
+ 		if (ret)
+-			pixel_clock[i] = 0;
++			continue;
++
++		if (i == VFE_LINE_PIX) {
++			tmp = pixel_clock;
++		} else {
++			struct vfe_line *l = &vfe->line[i];
++
++			bpp = camss_format_get_bpp(l->formats, l->nformats,
++						   l->fmt[MSM_VFE_PAD_SINK].code);
++			/*
++			 * RDI on MSM8916 shares vfe0/csi_vfe0 clock and overflows its
++			 * 341-entry UB FIFO at 50 MHz when streaming high-rate RAW10
++			 * frames (~288 MP/s); scale RDI minimum clock by bpp / 12.
++			 */
++			tmp = div_u64(pixel_clock * bpp,
++				      vfe->camss->res->version == CAMSS_8x16 ? 12 : 64);
++		}
++
++		if (min_rate < tmp)
++			min_rate = tmp;
+ 	}
+ 
++	camss_add_clock_margin(&min_rate);
++	return min_rate;
++}
++
++static int vfe_set_clock_rates(struct vfe_device *vfe)
++{
++	struct device *dev = vfe->camss->dev;
++	u64 min_rate = vfe_calc_min_clock_rate(vfe);
++	int i, j;
++	int ret;
++
+ 	for (i = 0; i < vfe->nclocks; i++) {
+ 		struct camss_clock *clock = &vfe->clock[i];
+ 
+ 		if (vfe_match_clock_names(vfe, clock) && vfe_check_clock_levels(clock)) {
+-			u64 min_rate = 0;
+ 			long rate;
+ 
+-			for (j = VFE_LINE_RDI0; j < vfe->res->line_num; j++) {
+-				u32 tmp;
+-				u8 bpp;
+-
+-				if (j == VFE_LINE_PIX) {
+-					tmp = pixel_clock[j];
+-				} else {
+-					struct vfe_line *l = &vfe->line[j];
+-
+-					bpp = camss_format_get_bpp(l->formats,
+-								   l->nformats,
+-								   l->fmt[MSM_VFE_PAD_SINK].code);
+-					tmp = pixel_clock[j] * bpp / 64;
+-				}
+-
+-				if (min_rate < tmp)
+-					min_rate = tmp;
+-			}
+-
+-			camss_add_clock_margin(&min_rate);
+-
+ 			for (j = 0; j < clock->nfreqs; j++)
+ 				if (min_rate < clock->freq[j])
+ 					break;
+@@ -1027,46 +1038,15 @@ static int vfe_set_clock_rates(struct vfe_device *vfe)
+  */
+ static int vfe_check_clock_rates(struct vfe_device *vfe)
+ {
+-	u64 pixel_clock[VFE_LINE_NUM_MAX];
+-	int i, j;
+-	int ret;
+-
+-	for (i = VFE_LINE_RDI0; i < vfe->res->line_num; i++) {
+-		ret = camss_get_pixel_clock(&vfe->line[i].subdev.entity,
+-					    &pixel_clock[i]);
+-		if (ret)
+-			pixel_clock[i] = 0;
+-	}
++	u64 min_rate = vfe_calc_min_clock_rate(vfe);
++	int i;
+ 
+ 	for (i = 0; i < vfe->nclocks; i++) {
+ 		struct camss_clock *clock = &vfe->clock[i];
+ 
+ 		if (vfe_match_clock_names(vfe, clock) && vfe_check_clock_levels(clock)) {
+-			u64 min_rate = 0;
+-			unsigned long rate;
+-
+-			for (j = VFE_LINE_RDI0; j < vfe->res->line_num; j++) {
+-				u32 tmp;
+-				u8 bpp;
+-
+-				if (j == VFE_LINE_PIX) {
+-					tmp = pixel_clock[j];
+-				} else {
+-					struct vfe_line *l = &vfe->line[j];
+-
+-					bpp = camss_format_get_bpp(l->formats,
+-								   l->nformats,
+-								   l->fmt[MSM_VFE_PAD_SINK].code);
+-					tmp = pixel_clock[j] * bpp / 64;
+-				}
+-
+-				if (min_rate < tmp)
+-					min_rate = tmp;
+-			}
+-
+-			camss_add_clock_margin(&min_rate);
++			unsigned long rate = clk_get_rate(clock->clk);
+ 
+-			rate = clk_get_rate(clock->clk);
+ 			if (rate < min_rate)
+ 				return -EBUSY;
+ 		}

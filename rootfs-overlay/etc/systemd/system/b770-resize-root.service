@@ -1,0 +1,15 @@
+[Unit]
+Description=Expand Debian rootfs to full userdata partition
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=local-fs.target
+ConditionPathExists=/etc/b770-need-resize
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/resize2fs /dev/mmcblk0p32
+ExecStartPost=/bin/rm -f /etc/b770-need-resize
+RemainAfterExit=yes
+
+[Install]
+WantedBy=local-fs.target

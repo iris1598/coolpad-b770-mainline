@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include <skeleton64.dtsi>
+#include <lk2nd.dtsi>
+
+/ {
+	qcom,msm-id = <QCOM_ID_MSM8916 0>,
+		      <QCOM_ID_MSM8216 0>,
+		      <QCOM_ID_MSM8116 0>,
+		      <QCOM_ID_MSM8616 0>;
+	qcom,board-id = <QCOM_BOARD_ID_MTP 0>;
+};
+
+&lk2nd {
+	coolpad-b770 {
+		model = "Coolpad B770";
+		compatible = "coolpad,b770";
+		lk2nd,match-cmdline = "*product=B770*";
+
+		lk2nd,dtb-files = "msm8916-coolpad-b770";
+
+		panel {
+			compatible = "coolpad,b770-panel", "lk2nd,panel";
+
+			qcom,mdss_dsi_otm9605a_lide_qhd_video_550 {
+				compatible = "coolpad,b770-otm9605a";
+			};
+			qcom,mdss_dsi_otm9605a_boyi_qhd_video_550 {
+				compatible = "coolpad,b770-otm9605a-boyi";
+			};
+			qcom,mdss_dsi_otm9605a_boyi_otp_qhd_video_550 {
+				compatible = "coolpad,b770-otm9605a-boyi-otp";
+			};
+			qcom,mdss_dsi_otm9605a_oufei_qhd_video_550 {
+				compatible = "coolpad,b770-otm9605a-oufei";
+			};
+			qcom,mdss_dsi_otm9605a_oufei_47k_qhd_video_550 {
+				compatible = "coolpad,b770-otm9605a-oufei-47k";
+			};
+			qcom,mdss_dsi_otm9605a_boyi_auo_qhd_video_550 {
+				compatible = "coolpad,b770-otm9605a-boyi-auo";
+			};
+		};
+	};
+};
