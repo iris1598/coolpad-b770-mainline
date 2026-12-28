@@ -37,17 +37,18 @@ Coolpad B770 的原厂 `aboot` 已实测跳过内核签名校验，可直接刷�
 
 ### 推荐刷机流程（USB 网络流式写盘）
 1. 进入 `lk2nd` Fastboot。
-2. 用救援镜像直接从内存引导（不写入 eMMC）：
+2. 直接使用 Release 中的纯内存救援镜像从内存引导（不写入 eMMC）：
    ```powershell
-   # 先用已编译的内核 + 带有 b770.rescue 的 initrd 打包临时救援 boot.img 并引导
    fastboot boot rescue-boot.img
    ```
-3. 等待 Windows/Linux 主机识别到 USB **CDC-NCM** 网卡并从 `192.168.42.2` 的 DHCP 获取 IP（`192.168.42.10`–`50`），`telnet 192.168.42.2`（或串口 `ttyGS0`）连接 BusyBox 救援壳。
-4. 将压缩镜像解压流式写入 eMMC：
+3. 等待主机识别到 USB **CDC-NCM** 网卡并从 `192.168.42.2` 的 DHCP 获取 IP（`192.168.42.10`–`50`），`telnet 192.168.42.2`（或串口 `ttyGS0`）连接 BusyBox 救援壳。
+4. 通过 USB 网络将压缩镜像流式解压写入 eMMC（以下为思路示例，可在救援端 `/bin/busybox nc -l -p 9000 | /bin/busybox gzip -dc > ...` 接收 PC 推流）：
    - `b770-boot.ext2.gz` -> `/dev/mmcblk0p26`（`cache` 分区作为 `/boot`）
    - `b770-root.ext4.gz` -> `/dev/mmcblk0p32`（`userdata` 分区作为 `/`）
    - 执行 `sync` 后重启。
-5. 首次启动会自动运行 `b770-resize-root.service` 将 `/` 扩容至完整的 11.2 GiB `userdata` 分区，并直接通过 `Plymouth` 过渡到 `phrog` 图形锁屏。
+5. 首次启动会自动运行 `b770-resize-root.service` 将 `/` 扩容至完整的 11.2 GiB `userdata` 分区、自动运行 `b770-firstboot-ssh.service` 生成本机唯一 SSH 主机密钥，并直接通过 `Plymouth` 过渡到 `phrog` 图形锁屏。
+6. **补充个人提取的高通固件（新刷纯净包必做）**：
+   预构建 `b770-root.ext4.gz` **不含**任何高通专有固件，首次开机后通过 USB 网卡 SSH 连上 `192.168.42.2`，把用 [extract-firmware.sh](../scripts/extract-firmware.sh) 从你原厂备份提取出来的 `out/firmware/lib/firmware/*` 复制到手机 `/lib/firmware/` 并重启即可启用 Wi-Fi、蓝牙与 Venus 硬件编解码。
 
 > **安全提醒**：示例配置或脚本中创建的默认用户为 `admin`（默认密码 `admin`），且开启了 USB NCM SSH 服务，请**在首次登录后立即执行 `passwd` 修改密码**并按需配置 SSH 公钥、禁用密码登录。
 
@@ -62,12 +63,14 @@ Coolpad B770 的原厂 `aboot` 已实测跳过内核签名校验，可直接刷�
 scp vmlinuz msm8916-coolpad-b770.dtb initrd.img admin@192.168.42.2:/tmp/
 ssh admin@192.168.42.2 "sudo cp /tmp/vmlinuz /tmp/msm8916-coolpad-b770.dtb /tmp/initrd.img /boot/ && sync"
 
-# 2. 更新相机定制包（libcamera 0.8.0 + SPA + 驱动模块 + YAML）
-scp debs/*.deb libspa-libcamera.so gc2355.ko dw9719.ko admin@192.168.42.2:/tmp/
-ssh admin@192.168.42.2 "sudo apt-get install -y libpisp1 && sudo dpkg -i /tmp/*b770*.deb && \
+# 2. 更新相机定制包（解压 Release 中的 b770-camera-opt-arm64.tar.gz 后安装）
+tar -xzf b770-camera-opt-arm64.tar.gz
+scp -r camera-opt admin@192.168.42.2:/tmp/
+ssh admin@192.168.42.2 "sudo apt-get install -y libpisp1 && \
+  sudo apt-get install -y /tmp/camera-opt/debs/*b770*.deb && \
   sudo dpkg-divert --local --rename --add /usr/lib/aarch64-linux-gnu/spa-0.2/libcamera/libspa-libcamera.so; \
-  sudo install -m 755 /tmp/libspa-libcamera.so /usr/lib/aarch64-linux-gnu/spa-0.2/libcamera/libspa-libcamera.so && \
-  sudo install -m 644 /tmp/gc2355.ko /tmp/dw9719.ko /lib/modules/\$(uname -r)/kernel/drivers/media/i2c/ && \
+  sudo install -m 755 /tmp/camera-opt/libspa-libcamera.so /usr/lib/aarch64-linux-gnu/spa-0.2/libcamera/libspa-libcamera.so && \
+  sudo install -m 644 /tmp/camera-opt/modules/*.ko /lib/modules/\$(uname -r)/kernel/drivers/media/i2c/ && \
   sudo depmod -a"
 ```
 

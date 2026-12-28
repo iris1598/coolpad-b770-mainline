@@ -107,16 +107,33 @@ chown -R '$TARGET_USER:$TARGET_USER' '/home/$TARGET_USER'
 "
 
 echo "[4/6] Applying rootfs-overlay, compiling userspace shims & installing prebuilt assets..."
-cp -a "$ROOT_DIR/rootfs-overlay/." "$ROOTFS/"
+cp -r --no-preserve=ownership,mode "$ROOT_DIR/rootfs-overlay/." "$ROOTFS/"
+python3 - "$ROOT_DIR/rootfs-overlay" "$ROOTFS" << 'PY'
+import os, sys
+src, dst = sys.argv[1], sys.argv[2]
+for r, dirs, files in os.walk(src):
+    rel = os.path.relpath(r, src)
+    dr = dst if rel == "." else os.path.join(dst, rel)
+    os.chown(dr, 0, 0)
+    os.chmod(dr, 0o755)
+    for fn in files:
+        p = os.path.join(dr, fn)
+        os.chown(p, 0, 0)
+        is_exec = dr.endswith(("/usr/local/bin", "/usr/local/sbin"))
+        os.chmod(p, 0o755 if is_exec else 0o644)
+PY
+# Set rootfs permissions cleanly on overlaid directories
+chmod 750 "$ROOTFS/etc/polkit-1/rules.d" 2>/dev/null || true
 
 aarch64-linux-gnu-gcc -O2 -Wall -Wextra -fPIC -shared \
     -o "$ROOTFS/usr/local/lib/libgsd-power-no-als.so" \
     "$ROOT_DIR/userspace/tools/libgsd_power_no_als.c" -ldl
+chmod 644 "$ROOTFS/usr/local/lib/libgsd-power-no-als.so"
 
-[ -d "$OUT_DIR/modules/lib/modules" ] && cp -a "$OUT_DIR/modules/lib/modules" "$ROOTFS/lib/"
-[ -f "$OUT_DIR/vmlinuz" ] && cp "$OUT_DIR/vmlinuz" "$ROOTFS/boot/vmlinuz"
-[ -f "$OUT_DIR/msm8916-coolpad-b770.dtb" ] && cp "$OUT_DIR/msm8916-coolpad-b770.dtb" "$ROOTFS/boot/msm8916-coolpad-b770.dtb"
-[ -f "$OUT_DIR/initrd.img" ] && cp "$OUT_DIR/initrd.img" "$ROOTFS/boot/initrd.img"
+[ -d "$OUT_DIR/modules/lib/modules" ] && cp -r --no-preserve=ownership "$OUT_DIR/modules/lib/modules/." "$ROOTFS/lib/modules/"
+[ -f "$OUT_DIR/vmlinuz" ] && install -m 644 "$OUT_DIR/vmlinuz" "$ROOTFS/boot/vmlinuz"
+[ -f "$OUT_DIR/msm8916-coolpad-b770.dtb" ] && install -m 644 "$OUT_DIR/msm8916-coolpad-b770.dtb" "$ROOTFS/boot/msm8916-coolpad-b770.dtb"
+[ -f "$OUT_DIR/initrd.img" ] && install -m 644 "$OUT_DIR/initrd.img" "$ROOTFS/boot/initrd.img"
 [ -d "$OUT_DIR/firmware/lib/firmware" ] && cp -a "$OUT_DIR/firmware/lib/firmware/." "$ROOTFS/lib/firmware/"
 
 if ls "$OUT_DIR/camera-debs"/*.deb >/dev/null 2>&1; then
@@ -127,7 +144,7 @@ if ls "$OUT_DIR/camera-debs"/*.deb >/dev/null 2>&1; then
             *) cp "$deb" "$ROOTFS/tmp/cam-debs/" ;;
         esac
     done
-    DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS" apt-get install -y /tmp/cam-debs/*.deb
+    DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS" bash -c 'apt-get install -y /tmp/cam-debs/*.deb'
     rm -rf "$ROOTFS/tmp/cam-debs"
 fi
 if [ -f "$OUT_DIR/libspa-libcamera.so" ]; then
@@ -158,8 +175,8 @@ systemctl mask \
     e2scrub_reap.service zramswap.service alsa-utils.service
 systemctl disable apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer 2>/dev/null || true
 
+mkdir -p /etc/systemd/user/graphical-session.target.wants /etc/systemd/user/default.target.wants
 ln -sf /etc/systemd/user/b770-auto-brightness.service /etc/systemd/user/graphical-session.target.wants/b770-auto-brightness.service
-mkdir -p /etc/systemd/user/default.target.wants
 ln -sf /usr/lib/systemd/user/obex.service /etc/systemd/user/default.target.wants/obex.service
 
 # Prevent _greetd user session from mounting external/stock partitions
@@ -184,7 +201,8 @@ ln -sf ../../Qualcomm/coolpad-b770/coolpad-b770.conf /usr/share/alsa/ucm2/conf.d
 
 glib-compile-schemas /usr/share/glib-2.0/schemas
 systemd-hwdb update
-[ -d /lib/modules ] && for kv in /lib/modules/*; do [ -d \"\$kv\" ] && depmod -a \"\$(basename \"\$kv\")\"; done
+getent group polkitd >/dev/null 2>&1 && chown root:polkitd /etc/polkit-1/rules.d && chmod 750 /etc/polkit-1/rules.d
+[ -d /lib/modules ] && chown -R root:root /lib/modules && for kv in /lib/modules/*; do [ -d \"\$kv\" ] && depmod -a \"\$(basename \"\$kv\")\"; done
 
 # Scrub per-device machine-id & ssh host keys so every flash generates fresh identities
 rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
