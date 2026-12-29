@@ -1,0 +1,83 @@
+diff --git a/drivers/power/supply/pm8916_lbc.c b/drivers/power/supply/pm8916_lbc.c
+index 6b631012a..fcaecaf04 100644
+--- a/drivers/power/supply/pm8916_lbc.c
++++ b/drivers/power/supply/pm8916_lbc.c
+@@ -62,6 +62,7 @@ struct pm8916_lbc_charger {
+ 	struct regmap *regmap;
+ 	unsigned int reg[4];
+ 	bool online;
++	bool charge_enabled;
+ 	unsigned int charge_voltage_max;
+ 	unsigned int charge_voltage_safe;
+ 	unsigned int charge_current_max;
+@@ -109,7 +110,7 @@ static int pm8916_lbc_charger_configure(struct pm8916_lbc_charger *chg)
+ 		goto error;
+ 
+ 	ret = regmap_write(chg->regmap, chg->reg[LBC_CHGR] + PM8916_LBC_CHGR_CHG_CTRL,
+-			   PM8916_LBC_CHGR_CHG_EN | PM8916_LBC_CHGR_PSTG_EN);
++			   chg->charge_enabled ? (PM8916_LBC_CHGR_CHG_EN | PM8916_LBC_CHGR_PSTG_EN) : 0);
+ 	if (ret)
+ 		goto error;
+ 
+@@ -139,6 +140,12 @@ static int pm8916_lbc_charger_get_property(struct power_supply *psy,
+ 		val->intval = chg->charge_current_max;
+ 		return 0;
+ 
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		val->intval = chg->charge_enabled ?
++			      POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO :
++			      POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE;
++		return 0;
++
+ 	default:
+ 		return -EINVAL;
+ 	};
+@@ -154,6 +161,15 @@ static int pm8916_lbc_charger_set_property(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
+ 		chg->charge_current_max = val->intval;
+ 		return pm8916_lbc_charger_configure(chg);
++
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		if (val->intval == POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO)
++			chg->charge_enabled = true;
++		else if (val->intval == POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE)
++			chg->charge_enabled = false;
++		else
++			return -EINVAL;
++		return pm8916_lbc_charger_configure(chg);
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -164,6 +180,7 @@ static int pm8916_lbc_charger_property_is_writeable(struct power_supply *psy,
+ {
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 		return true;
+ 	default:
+ 		return false;
+@@ -174,6 +191,7 @@ static enum power_supply_property pm8916_lbc_charger_properties[] = {
+ 	POWER_SUPPLY_PROP_ONLINE,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+ };
+ 
+ static irqreturn_t pm8916_lbc_charger_state_changed_irq(int irq, void *data)
+@@ -242,6 +260,8 @@ static int pm8916_lbc_charger_probe_dt(struct pm8916_lbc_charger *chg)
+ static const struct power_supply_desc pm8916_lbc_charger_psy_desc = {
+ 	.name = "pm8916-lbc-chgr",
+ 	.type = POWER_SUPPLY_TYPE_USB,
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+ 	.properties = pm8916_lbc_charger_properties,
+ 	.num_properties = ARRAY_SIZE(pm8916_lbc_charger_properties),
+ 	.get_property = pm8916_lbc_charger_get_property,
+@@ -347,6 +367,7 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+ 	chg->online = !!(tmp & PM8916_LBC_USB_USBIN_VALID);
+ 	extcon_set_state_sync(chg->edev, EXTCON_USB, chg->online);
+ 
++	chg->charge_enabled = true;
+ 	chg->charge_voltage_max = chg->info->voltage_max_design_uv;
+ 	ret = pm8916_lbc_charger_configure(chg);
+ 	if (ret)

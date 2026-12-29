@@ -9,7 +9,16 @@ $SIG{PIPE} = 'IGNORE';
 STDOUT->autoflush(1);
 STDERR->autoflush(1);
 
-my $LUX_PATH    = '/sys/bus/iio/devices/iio:device2/in_illuminance_input';
+my $LUX_PATH = '/sys/bus/iio/devices/iio:device2/in_illuminance_input';
+for my $dev (glob('/sys/bus/iio/devices/iio:device*')) {
+    open(my $nfh, '<', "$dev/name") or next;
+    my $name = <$nfh>;
+    close($nfh);
+    if (defined $name && $name =~ /^ltr559\s*$/) {
+        $LUX_PATH = "$dev/in_illuminance_input";
+        last;
+    }
+}
 my $BL_PATH     = '/sys/class/backlight/1a98000.dsi.0/brightness';
 my $BL_MAX_PATH = '/sys/class/backlight/1a98000.dsi.0/max_brightness';
 my $BL_PWR_PATH = '/sys/class/backlight/1a98000.dsi.0/bl_power';
@@ -96,9 +105,11 @@ my $sel = IO::Select->new($gs_mon, $db_mon);
 my $gs_buf = '';
 my $db_buf = '';
 
+my $poll_timeout = 1.50;
+
 while (1) {
     my $tick_start = time();
-    my @ready = $sel->can_read(0.35);
+    my @ready = $sel->can_read($poll_timeout);
     for my $fh (@ready) {
         my $chunk = '';
         my $n = sysread($fh, $chunk, 4096);
@@ -148,14 +159,15 @@ while (1) {
 
     my $now = time();
     if (!$ambient_enabled) {
-        sleep(0.3) if ($now - $tick_start) < 0.2;
+        # Block on gsettings/dbus monitors with zero polling until re-enabled
+        $poll_timeout = undef;
         next;
     }
 
     my $blp = read_int($BL_PWR_PATH);
     if (!defined($blp) || $blp != 0) {
         $was_blanked = 1;
-        sleep(0.4);
+        $poll_timeout = 3.00;
         next;
     }
 
@@ -178,14 +190,14 @@ while (1) {
         my $hw_pct = ($hw * 100.0) / $max_bl;
         if ($last_set_prop - $hw_pct > 10.0) {
             # gsd-power is idle-dimming right now; do not overwrite idle dim
-            sleep(0.35);
+            $poll_timeout = 1.50;
             next;
         }
     }
 
     my $lux = read_int($LUX_PATH);
     if (!defined $lux) {
-        sleep(0.5);
+        $poll_timeout = 1.50;
         next;
     }
 
@@ -198,6 +210,7 @@ while (1) {
     }
 
     if ($now < $hold_until) {
+        $poll_timeout = 1.00;
         next;
     }
 
@@ -214,6 +227,8 @@ while (1) {
                 $prop_pct = $next_pct;
             }
         }
-        sleep(0.20);
+        $poll_timeout = 0.35;
+    } else {
+        $poll_timeout = 1.50;
     }
 }

@@ -179,6 +179,11 @@ mkdir -p /etc/systemd/user/graphical-session.target.wants /etc/systemd/user/defa
 ln -sf /etc/systemd/user/b770-auto-brightness.service /etc/systemd/user/graphical-session.target.wants/b770-auto-brightness.service
 ln -sf /usr/lib/systemd/user/obex.service /etc/systemd/user/default.target.wants/obex.service
 
+# Keep Bluetooth controller off at boot until toggled on in Settings (saves idle/suspend power)
+if [ -f /etc/bluetooth/main.conf ]; then
+    sed -i 's/^#\?AutoEnable=.*/AutoEnable=false/' /etc/bluetooth/main.conf
+fi
+
 # Prevent _greetd user session from mounting external/stock partitions
 sudo -u _greetd dbus-run-session -- gsettings set org.gnome.desktop.media-handling automount false 2>/dev/null || true
 sudo -u _greetd dbus-run-session -- gsettings set org.gnome.desktop.media-handling automount-open false 2>/dev/null || true
